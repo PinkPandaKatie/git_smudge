@@ -41,7 +41,7 @@ from pathlib import Path
 
 import argcomplete
 
-VERSION = "0.0.1"
+VERSION = "0.0.2"
 
 RX_SPACE = re.compile(r'[ \t]*')
 
