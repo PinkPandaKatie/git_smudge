@@ -28,7 +28,7 @@ import argparse
 import argcomplete
 
 from git_smudge import VERSION, LANG_MAP, add_default_args
-from git_smudge import SimpleTextFilter, InsertLineFilter, CommentOutFilter, MultiTextFilter
+from git_smudge import SimpleTextFilter, InsertLineFilter, CommentOutFilter, MultiFilter
 
 class AddSimpleFilterAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
@@ -137,7 +137,7 @@ def main(prog='git-smudge'):
     elif len(args.filters) == 1:
         filter = args.filters[0]
     else:
-        filter = MultiTextFilter(args.filters)
+        filter = MultiFilter(args.filters)
 
     filter.run_main(args)
 

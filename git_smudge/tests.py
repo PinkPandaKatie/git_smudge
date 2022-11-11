@@ -69,17 +69,19 @@ class TestCase(unittest.TestCase):
         pass
 
     def do_test_filter(self, filter, kw, path, expect):
+        content = git_smudge.FileContent(path, None, False)
         clean = build_clean_text(**kw)
-        with self.subTest(t=clean, s=expect, p=path, **kw):
-            smudge_output = filter.smudge_text(clean, path, False, False)
-            self.assertEqual(smudge_output, expect)
+        content.set_text(clean)
 
-            cleaned = filter.clean_text(expect, path, False, False, False)
+        with self.subTest(t=clean, s=expect, p=path, **kw):
+            filter.smudge(content)
+            self.assertEqual(content.get_text(), expect)
+
+            filter.clean(content)
 
             # First make sure that it actually changed the text
-            self.assertNotEqual(cleaned, expect)
-
-            self.assertEqual(cleaned, clean)
+            self.assertNotEqual(content.get_text(), expect)
+            self.assertEqual(content.get_text(), clean)
 
     def do_test_inserts(self, comment_style, path, comments, block):
         filter = git_smudge.InsertLineFilter(

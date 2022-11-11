@@ -189,6 +189,83 @@ def add_default_args(p):
         '-P', '--process', action='store_true',
         help='Run the filter in "process" mode, filtering multiple files')
 
+class FileContent:
+    '''Represents the contents of a file being processed. Contains information on how to
+    re-encode the contents back to binary.'''
+
+    def __init__(self, path, data, is_smudged=False):
+        self.path = path
+        self.text_data = None
+        self.bin_data = data
+        self.encoding = 'utf8'
+        self.has_bom = False
+        self.is_dos = False
+        self.is_smudged = False
+        self.changed = False
+
+    def get_text(self):
+        '''Retrieves the current text, converting it from binary if necessary'''
+        if self.text_data is not None:
+            return self.text_data
+
+        data = self.bin_data
+
+        if data.startswith(b'\xff\xfe'):
+            fmt = 'utf-16le'
+        elif data.startswith(b'\xfe\xff'):
+            fmt = 'utf-16be'
+        else:
+            fmt = 'utf8'
+
+        try:
+            text = data.decode(fmt)
+        except UnicodeDecodeError:
+            fmt = 'utf8'
+            text = data.decode(fmt, 'surrogateescape')
+
+        self.encoding = fmt
+
+        self.has_bom = text.startswith(BOM)
+        if self.has_bom:
+            text = text[1:]
+
+        self.is_dos = '\r\n' in text
+        if self.is_dos:
+            text = text.replace('\r\n', '\n')
+
+        self.text_data = text
+        return text
+
+    def get_binary(self):
+        '''Retrieves the current binary data, converting it from text if necessary.'''
+        if self.bin_data is not None:
+            return self.bin_data
+
+        text = self.text_data
+
+        if self.is_dos:
+            text = text.replace('\n', '\r\n')
+
+        if self.has_bom:
+            text = BOM + text
+
+        errors = 'surrogateescape' if self.encoding == 'utf8' else None
+        data = self.bin_data = text.encode(self.encoding, errors)
+        return data
+
+    def set_text(self, text):
+        '''Set the text content and clear cached binary content.'''
+        self.text_data = text
+        self.bin_data = None
+        self.changed = True
+
+    def set_binary(self, data):
+        '''Set the binary content and clear cached text content.'''
+        self.bin_data = data
+        self.text_data = None
+        self.changed = True
+
+
 class GitFilter:
     debug = False
     args = None
@@ -236,8 +313,11 @@ class GitFilter:
         if pkt != expect:
             raise ValueError(f'Expected {expect!r}, got {pkt!r}')
 
-    def filter_bin(self, data, path, clean):
-        return data
+    def clean(self, content):
+        pass
+
+    def smudge(self, content):
+        pass
 
     def read_key_val(self):
         rtn = {}
@@ -295,8 +375,12 @@ class GitFilter:
 
             data = fp.getvalue()
             if cmd in {'clean', 'smudge'}:
+                content = FileContent(Path(path), data, cmd == 'clean')
                 try:
-                    newdata = self.filter_bin(data, Path(path), cmd == 'clean')
+                    self.clean(content)
+                    if cmd == 'smudge':
+                        self.smudge(content)
+
                 except Exception:
                     traceback.print_exc()
                     self.write_packet('status=error')
@@ -308,7 +392,7 @@ class GitFilter:
             self.write_packet('status=success')
             self.flush()
 
-            fp = BytesIO(newdata)
+            fp = BytesIO(content.get_binary())
             while True:
                 pkt = fp.read(MAX_PACKET_CONTENT_SIZE)
                 if not pkt:
@@ -319,13 +403,16 @@ class GitFilter:
 
     def filter_one(self, path, clean):
         data = sys.stdin.buffer.read()
+        content = FileContent(path, data, clean)
         try:
-            newdata = self.filter_bin(data, path, clean)
+            self.clean(content)
+            if not clean:
+                self.smudge(content)
         except Exception:
             sys.stdout.buffer.write(data)
             traceback.print_exc()
         else:
-            sys.stdout.buffer.write(newdata)
+            sys.stdout.buffer.write(content.get_binary())
 
     def add_extra_arguments(self, p):
         pass
@@ -356,90 +443,33 @@ class GitFilter:
         else:
             self.run_main_other()
 
-class TextFilter(GitFilter):
-    def clean_text(self, text, path, is_dos, has_bom, is_smudged):
-        return text
-
-    def smudge_text(self, text, path, is_dos, has_bom):
-        return text
-
-    def filter_bin(self, data, path, clean):
-        isdos = False
-
-        if data.startswith(b'\xff\xfe'):
-            fmt = 'utf-16le'
-        elif data.startswith(b'\xfe\xff'):
-            fmt = 'utf-16be'
-        else:
-            fmt = 'utf8'
-
-        try:
-            text = data.decode(fmt)
-        except UnicodeDecodeError:
-            fmt = 'latin1'
-            text = data.decode(fmt)
-
-        has_bom = text.startswith(BOM)
-        if has_bom:
-            text = text[1:]
-
-        isdos = '\r\n' in text
-        if isdos:
-            text = text.replace('\r\n', '\n')
-
-
-        # Run the `clean` filter
-        text = self.clean_text(text, path, isdos, has_bom, clean)
-        if not clean:
-            text = self.smudge_text(text, path, isdos, has_bom)
-
-        if isdos:
-            text = text.replace('\n', '\r\n')
-        if has_bom:
-            text = BOM + text
-
-        return text.encode(fmt)
-
-class MultiBinFilter(GitFilter):
+class MultiFilter(GitFilter):
     def __init__(self, filters):
         super().__init__()
         self.filters = filters
 
-    def filter_bin(self, data, path, clean):
-        order = reversed(self.filters) if clean else self.filters
-        for cf in order:
-            data = cf.filter_bin(data, path, clean)
-
-class MultiTextFilter(TextFilter):
-    def __init__(self, filters):
-        super().__init__()
-        self.filters = filters
-
-    def clean_text(self, text, path, is_dos, has_bom, is_smudged):
+    def clean(self, content):
         for cf in reversed(self.filters):
-            text = cf.clean_text(text, path, is_dos, has_bom, is_smudged)
-        return text
+            cf.clean(content)
 
-    def smudge_text(self, text, path, is_dos, has_bom):
+    def smudge(self, content):
         for cf in self.filters:
-            text = cf.smudge_text(text, path, is_dos, has_bom)
-        return text
+            cf.smudge(content)
 
-class SimpleTextFilter(TextFilter):
+class SimpleTextFilter(GitFilter):
     def __init__(self, search, replace, idempotent=True):
         self.search = search
         self.replace = replace
         self.idempotent = idempotent
 
-    def clean_text(self, text, path, is_dos, has_bom, is_smudged):
-        if is_smudged or self.idempotent:
-            return text.replace(self.replace, self.search)
-        return text
+    def clean(self, content):
+        if content.is_smudged or self.idempotent:
+            content.set_text(content.get_text().replace(self.replace, self.search))
 
-    def smudge_text(self, text, path, is_dos, has_bom):
-        return text.replace(self.search, self.replace)
+    def smudge(self, content):
+        content.set_text(content.get_text().replace(self.search, self.replace))
 
-class InsertLineFilter(TextFilter):
+class InsertLineFilter(GitFilter):
     '''Inserts one or more lines of code after a matching line of code. `insert_after` is
     a regular expression, which should match some text in the file. `lines` will be
     inserted'''
@@ -457,8 +487,8 @@ class InsertLineFilter(TextFilter):
 
         self.insert_after = insert_after
 
-    def clean_text(self, text, path, is_dos, has_bom, is_smudged):
-        comment_b, comment_e = map(re.escape, get_comment_style(self.comment_style, path))
+    def clean(self, content):
+        comment_b, comment_e = map(re.escape, get_comment_style(self.comment_style, content.path))
         if self.block:
             remove_rx = (
                 r'(?s)\n[\ \t]*'
@@ -468,14 +498,15 @@ class InsertLineFilter(TextFilter):
                 r'((?=\n)|$)')
         else:
             remove_rx = fr'(?s)\n[^\n]*{comment_b}LINE {self.marker_esc}{comment_e}((?=\n)|$)'
-        return re.sub(remove_rx, '', text)
+        content.set_text(re.sub(remove_rx, '', content.get_text()))
 
-    def smudge_text(self, text, path, is_dos, has_bom):
+    def smudge(self, content):
+        text = content.get_text()
         m = self.insert_after.search(text)
         if not m:
-            return text
+            return
 
-        comment_b, comment_e = get_comment_style(self.comment_style, path)
+        comment_b, comment_e = get_comment_style(self.comment_style, content.path)
 
         # Find the end of the line where insert_after matched.
         insert_point = line_end(text, m.end())
@@ -498,9 +529,9 @@ class InsertLineFilter(TextFilter):
                 new_text.append(f'\n{indent}{line} {comment_b}LINE {self.marker_text}{comment_e}')
 
         new_text.append(post_text)
-        return ''.join(new_text)
+        content.set_text(''.join(new_text))
 
-class CommentOutFilter(TextFilter):
+class CommentOutFilter(GitFilter):
     def __init__(self, match, marker_text='SMUDGE CommentOutFilter', comment_style='auto', count=None):
         self.marker_text = marker_text
         self.marker_esc = re.escape(marker_text)
@@ -512,17 +543,23 @@ class CommentOutFilter(TextFilter):
 
         self.match = match
 
-    def clean_text(self, text, path, is_dos, has_bom, is_smudged):
-        comment_b, comment_e = map(re.escape, get_comment_style(self.comment_style, path))
-        return re.sub(fr'(?s){comment_b}{self.marker_esc} \[([^\n]*)\]{comment_e}', r'\1', text)
+    def clean(self, content):
+        comment_b, comment_e = map(re.escape, get_comment_style(self.comment_style, content.path))
+        content.set_text(
+            re.sub(
+                fr'(?s){comment_b}{self.marker_esc} \[([^\n]*)\]{comment_e}',
+                r'\1',
+                content.get_text()
+            )
+        )
 
-    def smudge_text(self, text, path, is_dos, has_bom):
-        comment_b, comment_e = get_comment_style(self.comment_style, path)
+    def smudge(self, content):
+        comment_b, comment_e = get_comment_style(self.comment_style, content.path)
 
         comment_begin = f'{comment_b}{self.marker_text} ['
         comment_end = f']{comment_e}'
         out_text = []
-        remaining_text = text
+        remaining_text = content.get_text()
         count = self.count
         while True:
             if count is not None:
@@ -550,4 +587,4 @@ class CommentOutFilter(TextFilter):
             out_text.pop()
 
         out_text.append(remaining_text)
-        return ''.join(out_text)
+        content.set_text(''.join(out_text))
