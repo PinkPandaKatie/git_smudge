@@ -27,7 +27,7 @@
 import argparse
 import argcomplete
 
-from git_smudge import VERSION, add_default_args
+from git_smudge import VERSION, LANG_MAP, add_default_args
 from git_smudge import SimpleTextFilter, InsertLineFilter, CommentOutFilter, MultiTextFilter
 
 class AddSimpleFilterAction(argparse.Action):
@@ -52,7 +52,9 @@ def add_arguments_for_main(p):
 
     p.add_argument(
         '-C', '--comment-style', default='auto',
-        help='')
+        help='Comment style (e.g. py, xml). Default: auto, which tries to determine '
+        'the comment style based on the filename extension. Use `-C list` to list '
+        'available types and associated extensions.')
 
     p.add_argument(
         '--block', action='store_true',
@@ -80,16 +82,24 @@ def add_arguments_for_main(p):
         nargs='+', metavar=('MATCH', 'COUNT'),
         help='')
 
-def main(prog='simple-git-filter'):
+def main(prog='git-smudge'):
     p = argparse.ArgumentParser(prog=prog, description=f'git_smudge version {VERSION}')
-    argcomplete.autocomplete(p)
-    args = p.parse_args()
 
     add_arguments_for_main(p)
 
     argcomplete.autocomplete(p)
 
     args = p.parse_args()
+    if args.comment_style == 'list':
+        for lang, (line, block, extensions) in LANG_MAP.items():
+            extensions = ', '.join(extensions.split())
+            print(f'{lang}, {extensions}:')
+            if line:
+                print(f'   {line[0]}LINE{line[1]}')
+            if block:
+                print(f'   {block[0]}BLOCK{block[1]}')
+            print()
+        return
 
     if len(args.filters) == 0:
         p.print_help()

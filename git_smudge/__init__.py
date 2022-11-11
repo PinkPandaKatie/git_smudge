@@ -49,35 +49,110 @@ MAX_PACKET_CONTENT_SIZE = 65516
 BOM = '\ufeff'
 DEBUG = False
 
+# Line comments
 COMMENT_HASH = '# ', ''
-COMMENT_C = '/* ', ' */'
-COMMENT_XML = '<!-- ', ' -->'
-COMMENT_CPP = '// ', ''
+COMMENT_DSLASH = '// ', ''
 COMMENT_SEMI = '; ', ''
-COMMENT_SQL = '-- ', ''
+COMMENT_DDASH = '-- ', ''
+COMMENT_EXCL = '! ', ''
+COMMENT_PCT = '% ', ''
+COMMENT_REM = 'REM ', ''
+COMMENT_QUOT = "' ", ''
 
-COMMENT_STYLE = {}
+# Block comments
+COMMENT_C = '/* ', ' */'
+COMMENT_PS = '<* ', ' *>'
+COMMENT_SGML = '<!-- ', ' -->'
+COMMENT_PASCAL = '(* ', ' *)'
+COMMENT_HASKELL = '{- ', ' -}'
+COMMENT_LUA = '--[=[ ', ' ]=]'
 
-# This is by no means a comprehensive list
-_COMMENT_EXT = [
-    (COMMENT_HASH, 'py pl sh bash rb ex exs ps1 conf ini'),
-    (COMMENT_C, 'c css'),
-    (COMMENT_XML, 'html xml'),
-    (COMMENT_CPP, 'c++ cpp java js swift php'),
-    (COMMENT_SEMI, 'el scm asm ahk'),
-    (COMMENT_SQL, 'sql lua ada'),
-]
+EXT_MAP = {}
+LANG_MAP = {}
 
-def get_comment_style(ext, path=None):
-    if not COMMENT_STYLE:
-        for style, extensions in _COMMENT_EXT:
-            for extn in extensions.split():
-                COMMENT_STYLE[extn] = style
+# This is by no means a comprehensive list. I went through this page:
+# https://en.wikipedia.org/wiki/Comparison_of_programming_languages_(syntax)#Comments
+# and just added a bunch of them
+LANG_MAP = {
+    # Shell-like
+    'Python':     (COMMENT_HASH,   None,            'py'),
+    'Shell':      (COMMENT_HASH,   None,            'sh bash'),
+    'Ruby':       (COMMENT_HASH,   None,            'rb'),
+    'Perl':       (COMMENT_HASH,   None,            'pl pm'),
+    'Raku':       (COMMENT_HASH,   None,            'raku rakumod rakudoc rakutest t'),
+    'Elixir':     (COMMENT_HASH,   None,            'ex exs'),
+    'Julia':      (COMMENT_HASH,   None,            'jl'),
+    'Config':     (COMMENT_HASH,   None,            'conf ini'),
+    'Nim':        (COMMENT_HASH,   None,            'nim nims nimble'),
+
+    # C-like
+    'C':          (COMMENT_DSLASH, COMMENT_C,       'c h'),
+    'C++':        (COMMENT_DSLASH, COMMENT_C,       'cpp hpp c++ h++ cc hh'),
+    'Rust':       (COMMENT_DSLASH, None,            'rs rlib'),
+    'CSS':        (None,           COMMENT_C,       'css'),
+    'Java':       (COMMENT_DSLASH, COMMENT_C,       'java'),
+    'Javascript': (COMMENT_DSLASH, COMMENT_C,       'js ts'),
+    'Swift':      (COMMENT_DSLASH, COMMENT_C,       'swift'),
+    'PHP':        (COMMENT_DSLASH, COMMENT_C,       'php'),
+
+    # SGML
+    'HTML':       (None,           COMMENT_SGML,    'html'),
+    'XML':        (None,           COMMENT_SGML,    'xml'),
+    'SGML':       (None,           COMMENT_SGML,    'html xml sgml'),
+
+    # ';'
+    'Lisp':       (COMMENT_SEMI,   None,            'el scm'),
+    'Assembler':  (COMMENT_SEMI,   None,            'asm s'),
+    'Autohotkey': (COMMENT_SEMI,   None,            'ahk'),
+
+    # '--'
+    # Some SQL variants support /* */, but not all
+    'SQL':        (COMMENT_DDASH,  None,            'sql'),
+    'Lua':        (COMMENT_DDASH,  COMMENT_LUA,     'lua'),
+    'Ada':        (COMMENT_DDASH,  None,            'ada'),
+    'Haskell':    (COMMENT_DDASH,  COMMENT_HASKELL, 'hs lhs'),
+    'Eiffel':     (COMMENT_DDASH,  None,            'e'),
+
+    # '%'
+    'MATLAB':     (COMMENT_PCT,    None,            'm p mex mat fig mlx mlapp'),
+    'Erlang':     (COMMENT_PCT,    None,            'erl hrl'),
+    'TeX':        (COMMENT_PCT,    None,            'tex'),
+    'Postscript': (COMMENT_PCT,    None,            'ps'),
+
+     # Weirdos
+    'Fortran 90': (COMMENT_EXCL,   None,            'f for f90'),
+    'Pascal':     (None,           COMMENT_PASCAL,  'pas'),
+    'Batch':      (COMMENT_REM,    None,            'bat'),
+    'Visual Basic':(COMMENT_QUOT,  None,            'vb vba vbs bas'),
+}
+
+def _fill_comment_map():
+    for item in LANG_MAP.items():
+        EXT_MAP[item[0].lower()] = item
+        for extn in item[1][2].split():
+            EXT_MAP[extn] = item
+
+def get_comment_style(ext, path=None, prefer_block=False):
+    if not EXT_MAP:
+        _fill_comment_map()
 
     if ext == 'auto' and path:
         ext = path.suffix.strip('.')
 
-    return COMMENT_STYLE.get(ext, COMMENT_HASH)
+    ext = ext.lower()
+
+    defn = EXT_MAP.get(ext)
+    if defn is None:
+        defn = 'Unknown', (COMMENT_HASH, None, ext)
+
+    line_comment, block_comment, _ = defn[1]
+    if line_comment is None:
+        return block_comment
+
+    if block_comment is None:
+        return line_comment
+
+    return block_comment if prefer_block else line_comment
 
 def line_begin(text, pos):
     '''Find the beginning of the line containing `pos` (which may be on the newline at the

@@ -93,16 +93,16 @@ class TestCase(unittest.TestCase):
 
 
     def test_insert_block_c(self):
-        self.do_test_inserts('c', Path('test.xxx'), git_smudge.COMMENT_C, True)
+        self.do_test_inserts('css', Path('test.xxx'), git_smudge.COMMENT_C, True)
 
     def test_insert_block_sql(self):
-        self.do_test_inserts('auto', Path('test.sql'), git_smudge.COMMENT_SQL, True)
+        self.do_test_inserts('auto', Path('test.sql'), git_smudge.COMMENT_DDASH, True)
 
     def test_insert_line_xml(self):
-        self.do_test_inserts('auto', Path('test.xml'), git_smudge.COMMENT_XML, True)
+        self.do_test_inserts('auto', Path('test.xml'), git_smudge.COMMENT_SGML, True)
 
     def test_insert_line_cpp(self):
-        self.do_test_inserts('auto', Path('test.cpp'), git_smudge.COMMENT_CPP, True)
+        self.do_test_inserts('auto', Path('test.cpp'), git_smudge.COMMENT_DSLASH, True)
 
     def test_comment_out(self):
         filter = git_smudge.CommentOutFilter(
@@ -110,8 +110,8 @@ class TestCase(unittest.TestCase):
         )
         comment_styles = [
             ('test.py', git_smudge.COMMENT_HASH),
-            ('test.xml', git_smudge.COMMENT_XML),
-            ('test.c', git_smudge.COMMENT_C),
+            ('test.xml', git_smudge.COMMENT_SGML),
+            ('test.css', git_smudge.COMMENT_C),
         ]
         for i, kw in enumerate(INSERT_TESTS):
             fname, comments = comment_styles[i % len(comment_styles)]
