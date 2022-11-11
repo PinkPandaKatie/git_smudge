@@ -42,8 +42,21 @@ class AddInsertFilterAction(argparse.Action):
 
 class AddCommentFilterAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
-        count = None if len(values) < 2 else int(values[1])
-        namespace.filters.append(CommentOutFilter(values[0], count=count))
+        namespace.filters.append(CommentOutFilter(values[0]))
+
+class SetFilterAction(argparse.Action):
+    use_const = False
+    def __call__(self, parser, namespace, value, option_string=None):
+        if not namespace.filters:
+            raise ValueError(f'{option_string} must be specified after a filter')
+
+        if not hasattr(namespace.filters[-1], self.dest):
+            raise ValueError(f'{option_string} does not apply to last specified filter')
+
+        setattr(namespace.filters[-1], self.dest, self.const if self.use_const else value)
+
+class SetFilterConstAction(SetFilterAction):
+    use_const = True
 
 def add_arguments_for_main(p):
     p.set_defaults(filters=[])
@@ -54,33 +67,50 @@ def add_arguments_for_main(p):
         '-C', '--comment-style', default='auto',
         help='Comment style (e.g. py, xml). Default: auto, which tries to determine '
         'the comment style based on the filename extension. Use `-C list` to list '
-        'available types and associated extensions.')
+        'available languages and associated extensions.')
 
-    p.add_argument(
-        '--block', action='store_true',
-        help='Use block mode for --insert (default: only if more than one line is inserted)')
 
-    p.add_argument(
-        '--no-block', dest='block', action='store_false',
-        help='Never use block mode')
+    g = p.add_argument_group('Simple filter')
 
-    p.add_argument(
+    g.add_argument(
         '--simple',
         dest='filters', action=AddSimpleFilterAction,
         nargs=2, metavar=('SEARCH', 'REPLACE'),
-        help='')
+        help='Add a simple, exact replacement filter.')
 
-    p.add_argument(
+    g = p.add_argument_group('Line insert filter')
+
+    g.add_argument(
         '--insert',
         dest='filters', action=AddInsertFilterAction,
         nargs='+', metavar=('MATCH', 'LINES'),
-        help='')
+        help='Insert code lines into a file. `MATCH` is a regular expression which '
+        'should match a line of code, after which `LINES` will be inserted.')
 
-    p.add_argument(
+    g.add_argument(
+        '--block', action=SetFilterConstAction, dest='block', nargs=0, const=True,
+        help='Force block mode for the last --insert filter (surround inserted lines '
+        'with begin/end marker comments) Default: only if more than one line is inserted')
+
+    g.add_argument(
+        '--line', action=SetFilterConstAction, dest='block', nargs=0, const=False,
+        help='Force line mode for the last --insert filter (put a marker comment at the '
+        'end of each inserted line)')
+
+
+    g = p.add_argument_group('Comment-out filter')
+
+    g.add_argument(
         '--comment',
         dest='filters', action=AddCommentFilterAction,
-        nargs='+', metavar=('MATCH', 'COUNT'),
-        help='')
+        nargs=1, metavar='MATCH',
+        help='Comment out lines of code in a file.')
+
+    g.add_argument(
+        '--count', action=SetFilterAction, dest='count', type=int,
+        help='Set a maximum match count for the last --comment filter. Default: comment '
+        'out all matching lines')
+
 
 def main(prog='git-smudge'):
     p = argparse.ArgumentParser(prog=prog, description=f'git_smudge version {VERSION}')

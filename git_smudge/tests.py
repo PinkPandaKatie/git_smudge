@@ -138,10 +138,11 @@ class TestCase(unittest.TestCase):
         filters = self.get_filters_for_args([
             '--insert', 'match_text_1', 'insert 1',
             '--insert', 'match_text_2', 'insert 1', 'insert 2',
-            '--simple', 'abcd', 'defg'
+            '--simple', 'abcd', 'defg',
+            '--comment', 'match_text_3',
         ])
 
-        self.assertEqual(len(filters), 3)
+        self.assertEqual(len(filters), 4)
 
         self.assertIsInstance(filters[0], git_smudge.InsertLineFilter)
         self.assertEqual(filters[0].insert_after.pattern, 'match_text_1')
@@ -151,23 +152,28 @@ class TestCase(unittest.TestCase):
         self.assertIsInstance(filters[1], git_smudge.InsertLineFilter)
         self.assertEqual(filters[1].insert_after.pattern, 'match_text_2')
         self.assertListEqual(filters[1].lines, ['insert 1', 'insert 2'])
-        self.assertEqual(filters[1].block, False)
+        self.assertEqual(filters[1].block, True)
 
         self.assertIsInstance(filters[2], git_smudge.SimpleTextFilter)
         self.assertEqual(filters[2].search, 'abcd')
         self.assertEqual(filters[2].replace, 'defg')
 
+        self.assertIsInstance(filters[3], git_smudge.CommentOutFilter)
+        self.assertEqual(filters[3].match.pattern, 'match_text_3')
+        self.assertEqual(filters[3].count, None)
+
     def test_args_3(self):
         filters = self.get_filters_for_args([
-            '--block',
-            '--insert', 'match_text_1', 'insert 1',
-            '--no-block',
-            '--insert', 'match_text_2', 'insert 1', 'insert 2',
+            '--insert', 'match_text_1', 'insert 1', '--block',
+            '--insert', 'match_text_2', 'insert 1', 'insert 2', '--line',
+            '--comment', 'match_text_3', '--count', '42'
+
         ])
 
-        self.assertEqual(len(filters), 2)
+        self.assertEqual(len(filters), 3)
         self.assertEqual(filters[0].block, True)
         self.assertEqual(filters[1].block, False)
+        self.assertEqual(filters[2].count, 42)
 
 if __name__ == '__main__':
     unittest.main()
