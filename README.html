@@ -16,8 +16,9 @@
       margin-top: 1.5em;
     }
     pre {
-      margin-left: 30px;
-      margin-right: 30px;
+      margin-left: 10px;
+      margin-right: 10px;
+      padding: 5px;
       background-color: #f8f8f8;
       border: 1px solid #ddd;
       border-radius: 3px 3px 3px 3px;
@@ -27,24 +28,38 @@
       border: 1px solid #ddd;
       border-radius: 3px 3px 3px 3px;
     }
+    blockquote {
+      background-color: #eee;
+      border-left: 5px solid #aaa;
+      padding: .25rem 1rem;
+      border-radius: 2px;
+    }
   </style>
 </head>
   <body>
-<h1>git_smudge</h1>
-
+<h1>git-smudge</h1>
 <p>A powerful filter driver for Git which can automatically apply local changes to the
 working tree of a repository.</p>
-
 <h2>Installing</h2>
-
 <p>Run</p>
-
-<p><code>
-pip3 install git-smudge
-</code></p>
-
+<pre><code>$ pip3 install git-smudge
+</code></pre>
 <h2>Setting up a filter</h2>
+<p>There are two steps to setting up a filter in your repository. The first is to define the
+filter using <code>git config</code> and the second is to apply the filter to specific files using
+<code>.git/info/attributes</code>.</p>
+<blockquote>
+<p>Note: All commands here are assuming you're using <code>bash</code> or another Bourne-like
+shell. If you're using Windows, you should have <code>GIT Bash</code> installed.</p>
+</blockquote>
+<pre><code class="language-sh">$ git config filter.replacename.process 'git-smudge --process --simple &quot;Firefox&quot; &quot;Katiefox&quot;'
 
-<p>TODO: More documentation here</p>
+$ echo *.cpp filter=replacename &gt;&gt; .git/info/attributes
+</code></pre>
+<blockquote>
+<p>Note: You could technically use <code>.gitattributes</code>, but since that file usually gets
+checked into the repo, it's not good to put local settings there.</p>
+</blockquote>
+<h2>TODO: More documentation here</h2>
   </body>
 </html>

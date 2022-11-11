@@ -22,8 +22,9 @@ cat <<'EOF'
       margin-top: 1.5em;
     }
     pre {
-      margin-left: 30px;
-      margin-right: 30px;
+      margin-left: 10px;
+      margin-right: 10px;
+      padding: 5px;
       background-color: #f8f8f8;
       border: 1px solid #ddd;
       border-radius: 3px 3px 3px 3px;
@@ -33,12 +34,18 @@ cat <<'EOF'
       border: 1px solid #ddd;
       border-radius: 3px 3px 3px 3px;
     }
+    blockquote {
+      background-color: #eee;
+      border-left: 5px solid #aaa;
+      padding: .25rem 1rem;
+      border-radius: 2px;
+    }
   </style>
 </head>
   <body>
 EOF
 
-markdown README.md
+cmark README.md
 
 cat <<EOF
   </body>
