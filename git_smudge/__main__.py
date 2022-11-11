@@ -24,29 +24,82 @@
 # TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 # SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-import sys
-import re
-import time
-import os
 import argparse
-import subprocess
-import traceback
-from pathlib import Path
-
 import argcomplete
 
-from . import VERSION
+from git_smudge import VERSION, add_default_args
+from git_smudge import SimpleTextFilter, InsertLineFilter, CommentOutFilter, MultiTextFilter
 
+class AddSimpleFilterAction(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        namespace.filters.append(SimpleTextFilter(*values))
 
-def main():
-    p = argparse.ArgumentParser(prog='git_smudge', description=f'git_smudge version {VERSION}')
-    #p.add_argument('files', nargs='*', help='files')
-    p.add_argument('-V', '--version', action='version', version=f'%(prog)s {VERSION}')
-    #p.add_argument('-v', '--verbose', action='store_true', help='Be more verbose')
-    #p.add_argument('-', '--', help='')
-    argcomplete.autocomplete(p, validator=lambda current_input, keyword_to_check_against: keyword_to_check_against.lower().startswith(current_input.lower()))
-    #argcomplete.autocomplete(p)
+class AddInsertFilterAction(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        lines = values[1:]
+        block = namespace.block if namespace.block is not None else len(lines) > 1
+        namespace.filters.append(InsertLineFilter(values[0], lines, block=block))
+
+class AddCommentFilterAction(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        count = None if len(values) < 2 else int(values[1])
+        namespace.filters.append(CommentOutFilter(values[0], count=count))
+
+def add_arguments_for_main(p):
+    p.set_defaults(filters=[])
+
+    add_default_args(p)
+
+    p.add_argument(
+        '-C', '--comment-style', default='auto',
+        help='')
+
+    p.add_argument(
+        '--block', action='store_true',
+        help='Use block mode for --insert (default: only if more than one line is inserted)')
+
+    p.add_argument(
+        '--no-block', dest='block', action='store_false',
+        help='Never use block mode')
+
+    p.add_argument(
+        '--simple',
+        dest='filters', action=AddSimpleFilterAction,
+        nargs=2, metavar=('SEARCH', 'REPLACE'),
+        help='')
+
+    p.add_argument(
+        '--insert',
+        dest='filters', action=AddInsertFilterAction,
+        nargs='+', metavar=('MATCH', 'LINES'),
+        help='')
+
+    p.add_argument(
+        '--comment',
+        dest='filters', action=AddCommentFilterAction,
+        nargs='+', metavar=('MATCH', 'COUNT'),
+        help='')
+
+def main(prog='simple-git-filter'):
+    p = argparse.ArgumentParser(prog=prog, description=f'git_smudge version {VERSION}')
+    argcomplete.autocomplete(p)
     args = p.parse_args()
 
+    add_arguments_for_main(p)
+
+    argcomplete.autocomplete(p)
+
+    args = p.parse_args()
+
+    if len(args.filters) == 0:
+        p.print_help()
+        return
+    elif len(args.filters) == 1:
+        filter = args.filters[0]
+    else:
+        filter = MultiTextFilter(args.filters)
+
+    filter.run_main(args)
+
 if __name__ == '__main__':
-    main()
+    main('python3 -m git_smudge')
