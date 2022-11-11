@@ -1,3 +1,9 @@
+[Version 0.0.3 (2022-11-11)](https://pypi.org/project/git_smudge/0.0.3/)
+============================
+
+* Add `FileContent` class to manage content and simplify filtering ([e8e329b](https://gitlab.com/ktpanda/git_smudge/-/commit/e8e329b8bd124b3fe011cb309ab350469c960979))
+
+
 [Version 0.0.2 (2022-11-11)](https://pypi.org/project/git_smudge/0.0.2/)
 ============================
 
