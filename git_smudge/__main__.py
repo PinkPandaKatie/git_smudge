@@ -32,17 +32,27 @@ from git_smudge import SimpleTextFilter, InsertLineFilter, CommentOutFilter, Mul
 
 class AddSimpleFilterAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
-        namespace.filters.append(SimpleTextFilter(*values))
+        filter = SimpleTextFilter({
+            'search': values[0],
+            'replace': values[1]
+        })
+        namespace.filters.append(filter)
 
 class AddInsertFilterAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
-        lines = values[1:]
-        block = namespace.block if namespace.block is not None else len(lines) > 1
-        namespace.filters.append(InsertLineFilter(values[0], lines, block=block))
+        filter = InsertLineFilter({
+            'after': values[0],
+            'insert': '\n'.join(values[1:]),
+            'comment_style': namespace.comment_style
+        })
+        namespace.filters.append(filter)
 
 class AddCommentFilterAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
-        namespace.filters.append(CommentOutFilter(values[0]))
+        filter = CommentOutFilter({
+            'match': values[0]
+        })
+        namespace.filters.append(filter)
 
 class SetFilterAction(argparse.Action):
     use_const = False
@@ -50,10 +60,7 @@ class SetFilterAction(argparse.Action):
         if not namespace.filters:
             raise ValueError(f'{option_string} must be specified after a filter')
 
-        if not hasattr(namespace.filters[-1], self.dest):
-            raise ValueError(f'{option_string} does not apply to last specified filter')
-
-        setattr(namespace.filters[-1], self.dest, self.const if self.use_const else value)
+        namespace.filters[-1].config[self.dest] = self.const if self.use_const else value
 
 class SetFilterConstAction(SetFilterAction):
     use_const = True

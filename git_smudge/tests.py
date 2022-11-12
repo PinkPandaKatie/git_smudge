@@ -84,10 +84,13 @@ class TestCase(unittest.TestCase):
             self.assertEqual(content.get_text(), clean)
 
     def do_test_inserts(self, comment_style, path, comments, block):
-        filter = git_smudge.InsertLineFilter(
-            '(?s)im_start.*im_end', TEST_LINES, comment_style=comment_style,
-            block=block
-        )
+        filter = git_smudge.InsertLineFilter({
+            'after': r'(?s)im_start.*im_end',
+            'insert': '\n'.join(TEST_LINES),
+            'comment_style': comment_style,
+            'block': block
+        })
+        filter.update_config()
         f = build_insert_test_smudge_block if block else build_insert_test_smudge_line
         for kw in INSERT_TESTS:
             smudge_expect = f(**kw, lines=TEST_LINES, comment=comments)
@@ -107,9 +110,10 @@ class TestCase(unittest.TestCase):
         self.do_test_inserts('auto', Path('test.cpp'), git_smudge.COMMENT_DSLASH, True)
 
     def test_comment_out(self):
-        filter = git_smudge.CommentOutFilter(
-            '(?s)im_start.*im_end', comment_style='auto',
-        )
+        filter = git_smudge.CommentOutFilter({
+            'match': '(?s)im_start.*im_end'
+        })
+        filter.update_config()
         comment_styles = [
             ('test.py', git_smudge.COMMENT_HASH),
             ('test.xml', git_smudge.COMMENT_SGML),
@@ -124,6 +128,9 @@ class TestCase(unittest.TestCase):
         p = argparse.ArgumentParser(description='')
         git_smudge.__main__.add_arguments_for_main(p)
         args = p.parse_args(argv)
+        for filter in args.filters:
+            filter.update_config()
+
         return args.filters
 
     def test_args_1(self):

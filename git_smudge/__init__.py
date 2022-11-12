@@ -265,10 +265,18 @@ class FileContent:
         self.text_data = None
         self.changed = True
 
-
 class GitFilter:
     debug = False
     args = None
+
+    def __init__(self, config):
+        self.config = config
+
+    def _set_from_config(self, **kw):
+        pass
+
+    def update_config(self):
+        self._set_from_config(**self.config)
 
     def read_packet(self):
         length_data = sys.stdin.buffer.read(4)
@@ -424,6 +432,8 @@ class GitFilter:
         if os.getenv('GIT_SMUDGE_DEBUG'):
             GitFilter.debug = True
 
+        self.update_config()
+
         if args is None:
             p = argparse.ArgumentParser(description='')
             add_default_args(p)
@@ -445,8 +455,12 @@ class GitFilter:
 
 class MultiFilter(GitFilter):
     def __init__(self, filters):
-        super().__init__()
+        super().__init__({})
         self.filters = filters
+
+    def update_config(self):
+        for cf in self.filters:
+            cf.update_config()
 
     def clean(self, content):
         for cf in reversed(self.filters):
@@ -457,7 +471,8 @@ class MultiFilter(GitFilter):
             cf.smudge(content)
 
 class SimpleTextFilter(GitFilter):
-    def __init__(self, search, replace, idempotent=True):
+    def _set_from_config(self, /, search, replace, idempotent=True, **kw):
+        super()._set_from_config(**kw)
         self.search = search
         self.replace = replace
         self.idempotent = idempotent
@@ -474,18 +489,24 @@ class InsertLineFilter(GitFilter):
     a regular expression, which should match some text in the file. `lines` will be
     inserted'''
 
-    def __init__(self, insert_after, lines, marker_text='SMUDGE InsertLineFilter',
-                 comment_style='auto', block=True):
-        self.lines = lines
+    def _set_from_config(self, /, after, insert, marker_text='SMUDGE InsertLineFilter',
+                        comment_style='auto', block=None, **kw):
+
+        super()._set_from_config(**kw)
+
+        self.lines = insert.split('\n')
+        if self.lines[-1] == '':
+            self.lines.pop()
+
         self.comment_style = comment_style
-        self.block = block
+        self.block = block if block is not None else len(self.lines) > 1
         self.marker_text = marker_text
         self.marker_esc = re.escape(marker_text)
 
-        if isinstance(insert_after, str):
-            insert_after = re.compile(insert_after)
+        if isinstance(after, str):
+            after = re.compile(after)
 
-        self.insert_after = insert_after
+        self.insert_after = after
 
     def clean(self, content):
         comment_b, comment_e = map(re.escape, get_comment_style(self.comment_style, content.path))
@@ -532,7 +553,9 @@ class InsertLineFilter(GitFilter):
         content.set_text(''.join(new_text))
 
 class CommentOutFilter(GitFilter):
-    def __init__(self, match, marker_text='SMUDGE CommentOutFilter', comment_style='auto', count=None):
+    def _set_from_config(self, /, match, marker_text='SMUDGE CommentOutFilter',
+                        comment_style='auto', count=None, **kw):
+        super()._set_from_config(**kw)
         self.marker_text = marker_text
         self.marker_esc = re.escape(marker_text)
         self.count = count
