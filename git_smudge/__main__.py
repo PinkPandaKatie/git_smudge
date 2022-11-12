@@ -24,11 +24,18 @@
 # TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 # SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import sys
+import os
 import argparse
 import argcomplete
+import logging
 
-from git_smudge import VERSION, LANG_MAP, add_default_args
+from git_smudge import VERSION, LANG_MAP, add_default_args, ConfigDispatchFilter
 from git_smudge import SimpleTextFilter, InsertLineFilter, CommentOutFilter, MultiFilter
+
+from git_smudge.config import Config
+
+log = logging.getLogger(__name__)
 
 class AddSimpleFilterAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
@@ -69,6 +76,10 @@ def add_arguments_for_main(p):
     p.set_defaults(filters=[])
 
     add_default_args(p)
+
+    p.add_argument(
+        '--process-config', action='store_true',
+        help=argparse.SUPPRESS)
 
     p.add_argument(
         '-C', '--comment-style', default='auto',
@@ -127,6 +138,26 @@ def main(prog='git-smudge'):
     argcomplete.autocomplete(p)
 
     args = p.parse_args()
+
+    if os.getenv('GIT_SMUDGE_DEBUG') not in {None, '', '0'}:
+        args.debug = True
+
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG if args.debug else logging.INFO)
+
+    console_formatter = logging.Formatter('%(levelname)s: [%(name)s] %(message)s')
+    console_handler = logging.StreamHandler(sys.stderr)
+    console_handler.setFormatter(console_formatter)
+    root.addHandler(console_handler)
+
+    if args.process_config:
+        args.process = True
+        cfg = Config.from_git()
+        cfg.load()
+        filter = ConfigDispatchFilter(cfg)
+        filter.run_main(args)
+        return
+
     if args.comment_style == 'list':
         for lang, (line, block, extensions) in LANG_MAP.items():
             extensions = ', '.join(extensions.split())

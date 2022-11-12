@@ -36,10 +36,14 @@ import argparse
 import subprocess
 import traceback
 import struct
+import logging
 from io import BytesIO
 from pathlib import Path
 
 import argcomplete
+
+proc_log = logging.getLogger('git-process')
+filt_log = logging.getLogger('filters')
 
 VERSION = "0.0.3"
 
@@ -189,6 +193,10 @@ def add_default_args(p):
         '-P', '--process', action='store_true',
         help='Run the filter in "process" mode, filtering multiple files')
 
+    p.add_argument(
+        '-D', '--debug', action='store_true',
+        help='Show debugging output')
+
 class FileContent:
     '''Represents the contents of a file being processed. Contains information on how to
     re-encode the contents back to binary.'''
@@ -287,8 +295,8 @@ class GitFilter:
         if not length_data:
             raise EOFError()
 
-        if self.debug:
-            print(f'length = {length_data!r}', file=sys.stderr)
+
+        proc_log.debug('length = %r', length_data)
 
         ln = int(length_data.decode('ascii'), 16)
         if ln == 0:
@@ -296,8 +304,7 @@ class GitFilter:
         else:
             pkt = sys.stdin.buffer.read(ln - 4)
 
-        if self.debug:
-            print(f'read packet {ln} {pkt!r}', file=sys.stderr)
+        proc_log.debug('read packet %d %r', ln, pkt)
 
         return pkt
 
@@ -309,14 +316,14 @@ class GitFilter:
         if isinstance(val, str):
             val = (val + '\n').encode('utf8')
         length_data = f'{len(val) + 4:04X}'.encode('ascii')
-        if self.debug:
-            print(f'write packet {length_data} {val!r}', file=sys.stderr)
+
+        proc_log.debug('write packet %r %r', length_data, val)
         sys.stdout.buffer.write(length_data)
         sys.stdout.buffer.write(val)
 
     def flush(self):
-        if self.debug:
-            print('flush', file=sys.stderr)
+        proc_log.debug('flush')
+
         sys.stdout.buffer.write(b'0000')
         sys.stdout.buffer.flush()
 
@@ -324,6 +331,9 @@ class GitFilter:
         pkt = self.read_packet_text()
         if pkt != expect:
             raise ValueError(f'Expected {expect!r}, got {pkt!r}')
+
+    def get_filters(self, path):
+        return (self,)
 
     def clean(self, content):
         pass
@@ -388,10 +398,15 @@ class GitFilter:
             data = fp.getvalue()
             if cmd in {'clean', 'smudge'}:
                 content = FileContent(Path(path), data, cmd == 'clean')
+                filters = self.get_filters(path)
+
                 try:
+                    for cf in reversed(filters):
+                        cf.clean(content)
                     self.clean(content)
                     if cmd == 'smudge':
-                        self.smudge(content)
+                        for cf in filters:
+                            cf.smudge(content)
 
                 except Exception:
                     traceback.print_exc()
@@ -400,6 +415,11 @@ class GitFilter:
                     continue
             else:
                 raise ValueError('Invalid command: {command!r}')
+
+            if not content.changed:
+                self.write_packet('status=error')
+                self.flush()
+                continue
 
             self.write_packet('status=success')
             self.flush()
@@ -433,9 +453,6 @@ class GitFilter:
         print('Must specify --smudge, --clean, or --process')
 
     def run_main(self, args=None):
-        if os.getenv('GIT_SMUDGE_DEBUG'):
-            GitFilter.debug = True
-
         self.update_config()
 
         if args is None:
@@ -470,13 +487,22 @@ class MultiFilter(GitFilter):
         for cf in self.filters:
             cf.update_config()
 
-    def clean(self, content):
-        for cf in reversed(self.filters):
-            cf.clean(content)
+    def get_filters(self, path):
+        return self.filters
 
-    def smudge(self, content):
-        for cf in self.filters:
-            cf.smudge(content)
+class ConfigDispatchFilter(GitFilter):
+    def __init__(self, config):
+        super().__init__()
+        self.cfg = config
+
+    def get_filters(self, path):
+        filter_refs = self.cfg.build_filters_for_file(path)
+        filt_log.debug('Filters for %s = %r', path, filter_refs)
+
+        filters = self.cfg.resolve_references(filter_refs)
+        filt_log.debug(f'Resolved filters for %s = %r', path, filters)
+
+        return filters
 
 class SimpleTextFilter(GitFilter):
     def _set_from_config(self, /, search, replace, idempotent=True, **kw):
