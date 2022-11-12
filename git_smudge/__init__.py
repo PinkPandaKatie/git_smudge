@@ -269,8 +269,12 @@ class GitFilter:
     debug = False
     args = None
 
-    def __init__(self, config):
+    def __init__(self, config=None, **kw):
+        if config is None:
+            config = {}
         self.config = config
+        if kw:
+            config.update(kw)
 
     def _set_from_config(self, **kw):
         pass
@@ -452,6 +456,10 @@ class GitFilter:
             self.filter_one(args.path, args.clean)
         else:
             self.run_main_other()
+
+    def __repr__(self):
+        params = ", ".join(f'{k}={v!r}' for k, v in self.config.items())
+        return f'{type(self).__name__}({params})'
 
 class MultiFilter(GitFilter):
     def __init__(self, filters):
