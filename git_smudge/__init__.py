@@ -173,7 +173,7 @@ def line_end(text, pos):
     except ValueError:
         return len(text)
 
-def add_default_args(p):
+def add_single_run_args(p):
     '''Add the common arguments to an `argparse.ArgumentParser`'''
     p.add_argument(
         '-s', '--smudge',
@@ -193,9 +193,12 @@ def add_default_args(p):
         '-P', '--process', action='store_true',
         help='Run the filter in "process" mode, filtering multiple files')
 
+def add_common_args(p):
+    '''Add common arguments to an `argparse.ArgumentParser`'''
     p.add_argument(
         '-D', '--debug', action='store_true',
-        help='Show debugging output')
+        help='Show debugging output. Always set true if environment variable '
+        'GIT_SMUDGE_DEBUG is set to "1"')
 
 class FileContent:
     '''Represents the contents of a file being processed. Contains information on how to
@@ -274,7 +277,6 @@ class FileContent:
         self.changed = True
 
 class GitFilter:
-    debug = False
     args = None
 
     def __init__(self, config=None, **kw):
@@ -388,6 +390,16 @@ class GitFilter:
             if not path:
                 raise ValueError('Empty path')
 
+            filters = self.get_filters(path)
+            if not filters:
+                proc_log.debug('No filters for %s, bailing early', path)
+                # Read the data and discard it
+                while self.read_packet() is not None:
+                    pass
+                self.write_packet('status=error')
+                self.flush()
+                continue
+
             fp = BytesIO()
             while True:
                 pkt = self.read_packet()
@@ -398,7 +410,6 @@ class GitFilter:
             data = fp.getvalue()
             if cmd in {'clean', 'smudge'}:
                 content = FileContent(Path(path), data, cmd == 'clean')
-                filters = self.get_filters(path)
 
                 try:
                     for cf in reversed(filters):
@@ -417,6 +428,7 @@ class GitFilter:
                 raise ValueError('Invalid command: {command!r}')
 
             if not content.changed:
+                proc_log.debug('Filters for %s did not change content', path)
                 self.write_packet('status=error')
                 self.flush()
                 continue
@@ -452,16 +464,16 @@ class GitFilter:
     def run_main_other(self):
         print('Must specify --smudge, --clean, or --process')
 
-    def run_main(self, args=None):
+    def run_main(self):
+        '''Run this filter in standalone mode'''
         self.update_config()
 
-        if args is None:
-            p = argparse.ArgumentParser(description='')
-            add_default_args(p)
-            self.add_extra_arguments(p)
-            argcomplete.autocomplete(p)
-
-            args = p.parse_args()
+        p = argparse.ArgumentParser(description='')
+        add_common_args(p)
+        add_single_run_args(p)
+        self.add_extra_arguments(p)
+        argcomplete.autocomplete(p)
+        args = p.parse_args()
 
         self.args = args
         if args.process:
@@ -496,13 +508,7 @@ class ConfigDispatchFilter(GitFilter):
         self.cfg = config
 
     def get_filters(self, path):
-        filter_refs = self.cfg.build_filters_for_file(path)
-        filt_log.debug('Filters for %s = %r', path, filter_refs)
-
-        filters = self.cfg.resolve_references(filter_refs)
-        filt_log.debug(f'Resolved filters for %s = %r', path, filters)
-
-        return filters
+        return self.cfg.get_filters_for_path(path)
 
 class SimpleFilter(GitFilter):
     def _set_from_config(self, /, search, replace, idempotent=True, **kw):

@@ -69,7 +69,7 @@ CONFIG_TEST_PATHS = [
         ('SimpleFilter', 'search', 'filter1')
     ]),
     ('foo.c', [
-        ('SimpleFilter', 'search', '1234')
+        ('TestFilter', 'test', '1234')
     ]),
     ('root.py', [
         ('SimpleFilter', 'search', 'root')
@@ -84,7 +84,7 @@ CONFIG_TEST_PATHS = [
         ('CommentOutFilter', 'match', 'filter3'),
         ('SimpleFilter', 'search', 'filter1'),
         ('InsertLineFilter', 'after', 'filter2'),
-        ('SimpleFilter', 'search', '1234')
+        ('TestFilter', 'test', '1234')
     ]),
     ('subdir/foo.txt', []),
     ('subdir/notroot.py', [
@@ -103,6 +103,10 @@ CONFIG_TEST_PATHS = [
 ]
 
 CONFIG_TOML = '''
+plugins = [
+    "plugin-test.py"
+]
+
 [filters.filter1]
 type = "simple"
 search = "filter1"
@@ -131,9 +135,8 @@ filters = "filter3"
 files  = "special.c"
 
 [filters.foo]
-type = "Simple"
-search = "1234"
-replace = "5678"
+type = "test"
+test = "1234"
 files = "foo.c"
 
 [filters.rootpy]
@@ -141,6 +144,17 @@ type = "Simple"
 search = "root"
 replace = "boot"
 files = "/*.py"
+'''
+
+PLUGIN_TEST = r'''
+class TestFilter(GitFilter):
+    def smudge(self, content):
+        content.set_text('test smudge\n' + content.get_text)
+
+    def clean(self, content):
+        text = content.get_text()
+        if text.startswith('test smudge\n'):
+            content.set_text(text[11:])
 '''
 
 class TestCase(unittest.TestCase):
@@ -215,69 +229,25 @@ class TestCase(unittest.TestCase):
 
         return args.filters
 
-    def test_args_1(self):
-        filters = self.get_filters_for_args(
-            ['--simple', 'abcd', 'defg']
-        )
-
-        self.assertEqual(len(filters), 1)
-        self.assertIsInstance(filters[0], git_smudge.SimpleFilter)
-        self.assertEqual(filters[0].search, 'abcd')
-        self.assertEqual(filters[0].replace, 'defg')
-
-    def test_args_2(self):
-        filters = self.get_filters_for_args([
-            '--insert', 'match_text_1', 'insert 1',
-            '--insert', 'match_text_2', 'insert 1', 'insert 2',
-            '--simple', 'abcd', 'defg',
-            '--comment', 'match_text_3',
-        ])
-
-        self.assertEqual(len(filters), 4)
-
-        self.assertIsInstance(filters[0], git_smudge.InsertLineFilter)
-        self.assertEqual(filters[0].insert_after.pattern, 'match_text_1')
-        self.assertListEqual(filters[0].lines, ['insert 1'])
-        self.assertEqual(filters[0].block, False)
-
-        self.assertIsInstance(filters[1], git_smudge.InsertLineFilter)
-        self.assertEqual(filters[1].insert_after.pattern, 'match_text_2')
-        self.assertListEqual(filters[1].lines, ['insert 1', 'insert 2'])
-        self.assertEqual(filters[1].block, True)
-
-        self.assertIsInstance(filters[2], git_smudge.SimpleFilter)
-        self.assertEqual(filters[2].search, 'abcd')
-        self.assertEqual(filters[2].replace, 'defg')
-
-        self.assertIsInstance(filters[3], git_smudge.CommentOutFilter)
-        self.assertEqual(filters[3].match.pattern, 'match_text_3')
-        self.assertEqual(filters[3].count, None)
-
-    def test_args_3(self):
-        filters = self.get_filters_for_args([
-            '--insert', 'match_text_1', 'insert 1', '--block',
-            '--insert', 'match_text_2', 'insert 1', 'insert 2', '--line',
-            '--comment', 'match_text_3', '--count', '42'
-
-        ])
-
-        self.assertEqual(len(filters), 3)
-        self.assertEqual(filters[0].block, True)
-        self.assertEqual(filters[1].block, False)
-        self.assertEqual(filters[2].count, 42)
-
 class ConfigTests(unittest.TestCase):
     def setUp(self):
         self.tempdir = Path(tempfile.mkdtemp(prefix='git_smudge_unittest'))
         self.config_path = self.tempdir / 'config.toml'
         self.config_path.write_text(CONFIG_TOML, encoding='ascii')
+        (self.tempdir / 'plugin-test.py').write_text(PLUGIN_TEST)
 
     def tearDown(self):
         shutil.rmtree(self.tempdir)
 
     def test_config_1(self):
-        cfg = config.Config(self.config_path)
+
+        cfg = config.Config(self.tempdir, self.config_path)
         cfg.load()
+        self.assertSetEqual(set(cfg.filter_classes), {
+            'test', 'simple', 'insertline', 'commentout'
+        })
+        TestFilter = cfg.filter_classes['test']
+
         nf = cfg.named_filters
         self.assertSetEqual(set(nf), {'filter1', 'filter2', 'filter3', 'foo', 'rootpy'})
 
@@ -286,14 +256,15 @@ class ConfigTests(unittest.TestCase):
         self.assertIsInstance(filter_list[0], git_smudge.SimpleFilter)
 
         filter_list = nf['filter2']
-        self.assertEqual(len(filter_list), 2)
-        self.assertEqual(filter_list[0], 'filter3')
-        self.assertIsInstance(filter_list[1], git_smudge.InsertLineFilter)
+        self.assertEqual(len(filter_list), 3)
+        self.assertIsInstance(filter_list[0], git_smudge.CommentOutFilter)
+        self.assertIsInstance(filter_list[1], git_smudge.SimpleFilter)
+        self.assertIsInstance(filter_list[2], git_smudge.InsertLineFilter)
 
         filter_list = nf['filter3']
         self.assertEqual(len(filter_list), 2)
         self.assertIsInstance(filter_list[0], git_smudge.CommentOutFilter)
-        self.assertEqual(filter_list[1], 'filter1')
+        self.assertIsInstance(filter_list[1], git_smudge.SimpleFilter)
 
         pats = cfg.rule_patterns
         self.assertSetEqual(set(pats), {
@@ -303,9 +274,7 @@ class ConfigTests(unittest.TestCase):
 
         for path, expect_filters in CONFIG_TEST_PATHS:
             with self.subTest(path=path):
-
-                filter_refs = cfg.build_filters_for_file(path)
-                filters = cfg.resolve_references(filter_refs)
+                filters = cfg.get_filters_for_path(path)
                 self.assertEqual([type(f).__name__ for f in filters], [f[0] for f in expect_filters])
 
 if __name__ == '__main__':

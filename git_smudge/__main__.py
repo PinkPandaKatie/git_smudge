@@ -30,104 +30,24 @@ import argparse
 import argcomplete
 import logging
 
-from git_smudge import VERSION, LANG_MAP, add_default_args, ConfigDispatchFilter
-from git_smudge import SimpleFilter, InsertLineFilter, CommentOutFilter, MultiFilter
-
+from git_smudge import VERSION, LANG_MAP, add_common_args, ConfigDispatchFilter
 from git_smudge.config import Config
 
 log = logging.getLogger(__name__)
 
-class AddSimpleFilterAction(argparse.Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        filter = SimpleFilter({
-            'search': values[0],
-            'replace': values[1]
-        })
-        namespace.filters.append(filter)
-
-class AddInsertFilterAction(argparse.Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        filter = InsertLineFilter({
-            'after': values[0],
-            'insert': '\n'.join(values[1:]),
-            'comment_style': namespace.comment_style
-        })
-        namespace.filters.append(filter)
-
-class AddCommentFilterAction(argparse.Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        filter = CommentOutFilter({
-            'match': values[0]
-        })
-        namespace.filters.append(filter)
-
-class SetFilterAction(argparse.Action):
-    use_const = False
-    def __call__(self, parser, namespace, value, option_string=None):
-        if not namespace.filters:
-            raise ValueError(f'{option_string} must be specified after a filter')
-
-        namespace.filters[-1].config[self.dest] = self.const if self.use_const else value
-
-class SetFilterConstAction(SetFilterAction):
-    use_const = True
-
 def add_arguments_for_main(p):
     p.set_defaults(filters=[])
 
-    add_default_args(p)
+    add_common_args(p)
 
     p.add_argument(
-        '--process-config', action='store_true',
-        help=argparse.SUPPRESS)
+        '--setup', action='store_true',
+        help='Set up the repository to enable git-smudge and create an empty '
+        'configuration if it doesn\'t exist')
 
     p.add_argument(
-        '-C', '--comment-style', default='auto',
-        help='Comment style (e.g. py, xml). Default: auto, which tries to determine '
-        'the comment style based on the filename extension. Use `-C list` to list '
-        'available languages and associated extensions.')
-
-
-    g = p.add_argument_group('Simple filter')
-
-    g.add_argument(
-        '--simple',
-        dest='filters', action=AddSimpleFilterAction,
-        nargs=2, metavar=('SEARCH', 'REPLACE'),
-        help='Add a simple, exact replacement filter.')
-
-    g = p.add_argument_group('Line insert filter')
-
-    g.add_argument(
-        '--insert',
-        dest='filters', action=AddInsertFilterAction,
-        nargs='+', metavar=('MATCH', 'LINES'),
-        help='Insert code lines into a file. `MATCH` is a regular expression which '
-        'should match a line of code, after which `LINES` will be inserted.')
-
-    g.add_argument(
-        '--block', action=SetFilterConstAction, dest='block', nargs=0, const=True,
-        help='Force block mode for the last --insert filter (surround inserted lines '
-        'with begin/end marker comments) Default: only if more than one line is inserted')
-
-    g.add_argument(
-        '--line', action=SetFilterConstAction, dest='block', nargs=0, const=False,
-        help='Force line mode for the last --insert filter (put a marker comment at the '
-        'end of each inserted line)')
-
-
-    g = p.add_argument_group('Comment-out filter')
-
-    g.add_argument(
-        '--comment',
-        dest='filters', action=AddCommentFilterAction,
-        nargs=1, metavar='MATCH',
-        help='Comment out lines of code in a file.')
-
-    g.add_argument(
-        '--count', action=SetFilterAction, dest='count', type=int,
-        help='Set a maximum match count for the last --comment filter. Default: comment '
-        'out all matching lines')
+        '--list-comment-styles', action='store_true',
+        help='List all available values for `comment_style`')
 
 def setup_logging(debug):
     if os.getenv('GIT_SMUDGE_DEBUG') not in {None, '', '0'}:
@@ -141,7 +61,6 @@ def setup_logging(debug):
     console_handler.setFormatter(console_formatter)
     root.addHandler(console_handler)
 
-
 def main(prog='git-smudge'):
     p = argparse.ArgumentParser(prog=prog, description=f'git_smudge version {VERSION}')
 
@@ -153,15 +72,12 @@ def main(prog='git-smudge'):
 
     setup_logging(args.debug)
 
-    if args.process_config:
-        args.process = True
+    if args.setup:
         cfg = Config.from_git()
-        cfg.load()
-        filter = ConfigDispatchFilter(cfg)
-        filter.run_main(args)
+        cfg.setup()
         return
 
-    if args.comment_style == 'list':
+    if args.list_comment_styles:
         for lang, (line, block, extensions) in LANG_MAP.items():
             extensions = ', '.join(extensions.split())
             print(f'{lang}, {extensions}:')
@@ -172,15 +88,7 @@ def main(prog='git-smudge'):
             print()
         return
 
-    if len(args.filters) == 0:
-        p.print_help()
-        return
-    elif len(args.filters) == 1:
-        filter = args.filters[0]
-    else:
-        filter = MultiFilter(args.filters)
-
-    filter.run_main(args)
+    p.print_help()
 
 if __name__ == '__main__':
     main('python3 -m git_smudge')

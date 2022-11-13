@@ -34,7 +34,7 @@ else:
 
 from pathlib import Path
 
-from git_smudge import GitFilter, SimpleFilter, InsertLineFilter, CommentOutFilter
+from git_smudge import GitFilter, SimpleFilter, InsertLineFilter, CommentOutFilter, FileContent
 
 log = logging.getLogger('config')
 
@@ -42,6 +42,13 @@ MAX_FILTER_LIST = 5000
 
 CONFIG_TEMPLATE = r'''
 ## Example configuration
+
+## List of plugins to load. The plugin can create one or more subclasses of `GitFilter`.
+## Each class can be referenced by name, without `Filter` on the end.
+plugins = [
+# "plugin1.py",
+# "plugin2.py",
+]
 
 ## Define a simple filter that applies to all .c files except foo.c
 # [filters.filter1]
@@ -99,6 +106,9 @@ def get_path(relpath) -> Path:
     '''Return a `Path` object pointing to a file within the .git directory'''
     return Path(run_git(['rev-parse', '--git-path', relpath]).stdout.rstrip('\n'))
 
+def get_worktree() -> Path:
+    return Path(run_git(['rev-parse', '--show-toplevel']).stdout.rstrip('\n'))
+
 def _filter_list_json(lst):
     rtn = [(filt if isinstance(filt, str) else filt.config) for filt in lst]
     return rtn[0] if len(rtn) == 1 else rtn
@@ -118,8 +128,10 @@ class Rule:
         self.file_patterns = file_patterns
 
 class Config:
-    def __init__(self, path):
-        self.path = path
+    def __init__(self, worktree, config_path):
+        self.worktree = worktree
+        self.config_path = config_path
+
         self.filter_classes = {}
         self.named_filters = {}
 
@@ -130,7 +142,7 @@ class Config:
 
     @classmethod
     def from_git(cls):
-        return cls(get_path('git-smudge.config.toml'))
+        return cls(get_worktree(), get_path('git-smudge.toml'))
 
     def add_filter_class(self, cls):
         name = cls.__name__
@@ -140,10 +152,40 @@ class Config:
 
     def load(self):
         try:
-            with self.path.open('rb') as fp:
+            with self.config_path.open('rb') as fp:
                 data = tomllib.load(fp)
         except FileNotFoundError:
             return
+
+        for obj in data.get('plugins', ()):
+            # support both `plugins = [ ... ]` and [[plugins]] path = ...
+            if isinstance(obj, str):
+                obj = { 'path': obj }
+            path = obj['path']
+
+            # If path starts with '~/', make it relative to the user's home directory. If
+            # it starts with '.git/' exactly, then it's relative to the Git directory,
+            # even if it's not in the usual place.
+            if path.startswith('.git/'):
+                script_path = self.config_path.parent / path[5:]
+            elif path.startswith('~/'):
+                script_path = Path.home() / path[2:]
+            else:
+                script_path = self.worktree / path
+
+            log.debug('Loading plugin %s', script_path)
+            content = FileContent(script_path, script_path.read_bytes())
+            try:
+                namespace = {
+                    'GitFilter': GitFilter
+                }
+                exec(content.get_text(), namespace)
+                for key, value in namespace.items():
+                    if (isinstance(value, type) and issubclass(value, GitFilter)
+                        and value is not GitFilter):
+                        self.add_filter_class(value)
+            except Exception as ex:
+                raise ValueError(f'Failed to load plugin {script_path} (see attached exception)') from ex
 
         filter_rules = CacheDict(lambda k: [])
         for rule in data.get('rule', ()):
@@ -174,10 +216,62 @@ class Config:
                 else:
                     patterns[dirpart, filepart].include_rules.append(name)
 
+        for name, filter_list in filters.items():
+            self._resolve_references(filter_list)
+
+    def _resolve_references(self, filter_list):
+        while True:
+            next_filters = []
+            have_references = False
+            for filt in filter_list:
+                if isinstance(filt, str):
+                    next_filters.extend(self.named_filters[filt])
+                    have_references = True
+                else:
+                    next_filters.append(filt)
+
+                if len(next_filters) > MAX_FILTER_LIST:
+                    raise ValueError(f'Too many filters in list ({len(next_filters)})')
+
+            if not have_references:
+                return
+
+            filter_list[:] = next_filters
+
     def setup(self):
-        if not self.path.exists():
-            self.path.write_text(CONFIG_TEMPLATE, encoding='ascii')
-            print(f'Created template configuration in {self.path.absolute()}')
+        '''Prepare a git repository. Set up git'''
+        if not self.config_path.exists():
+            self.config_path.write_text(CONFIG_TEMPLATE, encoding='ascii')
+            print(f'Created template configuration in {self.config_path.absolute()}')
+        else:
+            print(f'Configuration {self.config_path.absolute()} already exists')
+
+        exe_esc = sys.executable.replace("'", r"'\''")
+        cmd = f"'{exe_esc}' -m git_smudge.runfilter"
+        run_git(['config', 'filter.git-smudge.process', cmd])
+
+        attributes = get_path('info/attributes')
+        try:
+            attribute_data = attributes.read_bytes()
+        except FileNotFoundError:
+            attribute_data = b''
+
+        content = FileContent(attributes, attribute_data)
+        text = content.get_text()
+
+        insert = '* filter=git-smudge'
+        if insert not in text:
+            if text and not text.endswith('\n'):
+                text += '\n'
+
+            text += (
+                f'# Added by `git-smudge setup`\n'
+                f'{insert}\n'
+            )
+            content.set_text(text)
+            attributes.write_bytes(content.get_binary())
+            print(f'Inserted {insert!r} into {attributes}')
+        print(f'Repository {self.worktree.absolute()} set up for git-smudge')
 
     def build_filter(self, obj):
         type = obj['type']
@@ -228,7 +322,7 @@ class Config:
             else:
                 filter_list = next_filters
 
-    def build_filters_for_file(self, path):
+    def get_filters_for_path(self, path):
         # Make sure path starts with exactly one slash
         dirpart, _, filepart = path.rpartition('/')
 
@@ -243,15 +337,13 @@ class Config:
 
         include_rules -= exclude_rules
         if not include_rules:
-            if GitFilter.debug:
-                log.debug('%s: no filters matched', path)
+            log.debug('%s: no filters matched', path)
             return []
 
-        exclude_filters = set()
-        seen_filters = set()
         rtnlist = []
         for name, filter_list in self.named_filters.items():
             if name in include_rules:
                 rtnlist.extend(filter_list)
 
-        return [filter for filter in rtnlist if filter not in exclude_filters]
+        log.debug('Filters for %s: %r', path, rtnlist)
+        return rtnlist
