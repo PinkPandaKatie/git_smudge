@@ -1,3 +1,13 @@
+[Version 0.0.4 (2022-11-12)](https://pypi.org/project/git_smudge/0.0.4/)
+============================
+
+* Add plugins and remove obsolete command-line arguments ([acc72ed](https://gitlab.com/ktpanda/git_smudge/-/commit/acc72eda907b543cd2ff0357f0246bac04ae2f18))
+* Switch configuration to TOML and simplify it ([75751f9](https://gitlab.com/ktpanda/git_smudge/-/commit/75751f9a9e8907af14877daf70f157500ad80080))
+* Add ability to process files from configuration ([4b68a60](https://gitlab.com/ktpanda/git_smudge/-/commit/4b68a60cbea2373722bb137f53baddd6ccad349a))
+* Add `config` module and associated tests ([e97dc1c](https://gitlab.com/ktpanda/git_smudge/-/commit/e97dc1c84c1937e8a25a56a5c49e400e45e1043e))
+* Add configuration dict to filters ([be05e17](https://gitlab.com/ktpanda/git_smudge/-/commit/be05e17255ca6987eaca6311b9dc5f09fcc067a5))
+
+
 [Version 0.0.3 (2022-11-11)](https://pypi.org/project/git_smudge/0.0.3/)
 ============================
 
