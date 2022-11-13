@@ -8,7 +8,7 @@ from pathlib import Path
 
 import git_smudge
 import git_smudge.__main__
-from git_smudge import config
+from git_smudge import config, filters
 
 log = logging.getLogger(__name__)
 
@@ -182,7 +182,7 @@ class TestCase(unittest.TestCase):
             self.assertEqual(content.get_text(), clean)
 
     def do_test_inserts(self, comment_style, path, comments, block):
-        filter = git_smudge.InsertLineFilter({
+        filter = filters.InsertLineFilter({
             'after': r'(?s)im_start.*im_end',
             'insert': '\n'.join(TEST_LINES),
             'comment_style': comment_style,
@@ -208,7 +208,7 @@ class TestCase(unittest.TestCase):
         self.do_test_inserts('auto', Path('test.cpp'), git_smudge.COMMENT_DSLASH, True)
 
     def test_comment_out(self):
-        filter = git_smudge.CommentOutFilter({
+        filter = filters.CommentOutFilter({
             'match': '(?s)im_start.*im_end'
         })
         filter.update_config()
@@ -261,18 +261,18 @@ class ConfigTests(unittest.TestCase):
 
         filter_list = nf['filter1']
         self.assertEqual(len(filter_list), 1)
-        self.assertIsInstance(filter_list[0], git_smudge.SimpleFilter)
+        self.assertIsInstance(filter_list[0], filters.SimpleFilter)
 
         filter_list = nf['filter2']
         self.assertEqual(len(filter_list), 3)
-        self.assertIsInstance(filter_list[0], git_smudge.CommentOutFilter)
-        self.assertIsInstance(filter_list[1], git_smudge.SimpleFilter)
-        self.assertIsInstance(filter_list[2], git_smudge.InsertLineFilter)
+        self.assertIsInstance(filter_list[0], filters.CommentOutFilter)
+        self.assertIsInstance(filter_list[1], filters.SimpleFilter)
+        self.assertIsInstance(filter_list[2], filters.InsertLineFilter)
 
         filter_list = nf['filter3']
         self.assertEqual(len(filter_list), 2)
-        self.assertIsInstance(filter_list[0], git_smudge.CommentOutFilter)
-        self.assertIsInstance(filter_list[1], git_smudge.SimpleFilter)
+        self.assertIsInstance(filter_list[0], filters.CommentOutFilter)
+        self.assertIsInstance(filter_list[1], filters.SimpleFilter)
 
         pats = filter_conf.rule_patterns
         self.assertSetEqual(set(pats), {
@@ -282,8 +282,8 @@ class ConfigTests(unittest.TestCase):
 
         for path, expect_filters in CONFIG_TEST_PATHS:
             with self.subTest(path=path):
-                filters = filter_conf.get_filters_for_path(path)
-                self.assertEqual([type(f).__name__ for f in filters], [f[0] for f in expect_filters])
+                filter_list = filter_conf.get_filters_for_path(path)
+                self.assertEqual([type(f).__name__ for f in filter_list], [f[0] for f in expect_filters])
 
 if __name__ == '__main__':
     git_smudge.__main__.setup_logging(False)

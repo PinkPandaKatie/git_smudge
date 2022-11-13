@@ -37,7 +37,8 @@ from pathlib import Path
 
 from ktpanda.fileutils import load_json, save_json
 
-from git_smudge import GitFilter, SimpleFilter, InsertLineFilter, CommentOutFilter, FileContent
+from git_smudge import GitFilter, FileContent
+from git_smudge.filters import SimpleFilter, InsertLineFilter, CommentOutFilter
 
 log = logging.getLogger('config')
 
