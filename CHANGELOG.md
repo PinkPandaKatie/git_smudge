@@ -1,3 +1,15 @@
+[Version 0.0.6 (2022-11-13)](https://pypi.org/project/git_smudge/0.0.6/)
+============================
+
+* New CLI interface and configuration management ([e4e9d5a](https://gitlab.com/ktpanda/git_smudge/-/commit/e4e9d5ab938a6fdfa8f59e397accd574777c54b9))
+  * * Keeps a copy of the configuration that is currently applied to the working tree
+  * * `git smudge apply` will apply configuration changes to files by undoing
+  *   current filters, then applying new ones
+  * * `git smudge edit` will open the configuration in the default editor and
+  *   will optionally apply the new configuration afterward
+  * * Setup command is now `git smudge setup`
+
+
 [Version 0.0.5 (2022-11-12)](https://pypi.org/project/git_smudge/0.0.5/)
 ============================
 
