@@ -43,6 +43,7 @@ from pathlib import Path
 import argcomplete
 
 proc_log = logging.getLogger('git-process')
+filt_log = logging.getLogger('filters')
 
 VERSION = "0.0.6"
 
@@ -194,15 +195,44 @@ class FileContent:
         self.path = path
         self.text_data = None
         self.bin_data = data
-        self.encoding = 'utf8'
-        self.has_bom = False
-        self.is_dos = False
+        self._encoding = 'utf8', 'strict', False, False
         self.is_smudged = False
         self.changed = False
+
+    @property
+    def encoding(self):
+        return self._encoding[0]
+
+    @property
+    def has_bom(self):
+        return self._encoding[2]
+
+    @property
+    def is_dos(self):
+        return self._encoding[3]
 
     @classmethod
     def load(cls, path, is_smudged=False):
         return cls(path, path.read_bytes(), is_smudged)
+
+    def set_from(self, o):
+        self.text_data = o.text_data
+        self.bin_data = o.bin_data
+        self._encoding = o._encoding
+
+    def copy(self):
+        new = type(self)(self.path, None)
+        new.set_from(self)
+        return new
+
+    def __eq__(self, o):
+        if not isinstance(o, FileContent):
+            return False
+        if self.text_data is not None and o.text_data is not None:
+            return (self.text_data == o.text_data
+                    and self._encoding == o._encoding)
+
+        return self.get_binary() == o.get_binary()
 
     def get_text(self):
         '''Retrieves the current text, converting it from binary if necessary'''
@@ -210,6 +240,8 @@ class FileContent:
             return self.text_data
 
         data = self.bin_data
+
+        errors = 'strict'
 
         if data.startswith(b'\xff\xfe'):
             fmt = 'utf-16le'
@@ -219,20 +251,22 @@ class FileContent:
             fmt = 'utf8'
 
         try:
-            text = data.decode(fmt)
+            text = data.decode(fmt, errors)
         except UnicodeDecodeError:
             fmt = 'utf8'
-            text = data.decode(fmt, 'surrogateescape')
+            errors = 'surrogateescape'
+            text = data.decode(fmt, errors)
 
-        self.encoding = fmt
 
-        self.has_bom = text.startswith(BOM)
-        if self.has_bom:
+        has_bom = text.startswith(BOM)
+        if has_bom:
             text = text[1:]
 
-        self.is_dos = '\r\n' in text
-        if self.is_dos:
+        is_dos = '\r\n' in text
+        if is_dos:
             text = text.replace('\r\n', '\n')
+
+        self._encoding = fmt, errors, has_bom, is_dos
 
         self.text_data = text
         return text
@@ -244,27 +278,71 @@ class FileContent:
 
         text = self.text_data
 
-        if self.is_dos:
+        fmt, errors, has_bom, is_dos = self._encoding
+
+        if is_dos:
             text = text.replace('\n', '\r\n')
 
-        if self.has_bom:
+        if has_bom:
             text = BOM + text
 
-        errors = 'surrogateescape' if self.encoding == 'utf8' else None
         data = self.bin_data = text.encode(self.encoding, errors)
         return data
 
     def set_text(self, text):
         '''Set the text content and clear cached binary content.'''
-        self.text_data = text
-        self.bin_data = None
-        self.changed = True
+        if text != self.text_data:
+            filt_log.debug('%s old text: %r', self.path, self.text_data)
+            filt_log.debug('%s new text: %r', self.path, text)
+            self.text_data = text
+            self.bin_data = None
+            self.changed = True
+            return True
+        return False
 
     def set_binary(self, data):
         '''Set the binary content and clear cached text content.'''
-        self.bin_data = data
-        self.text_data = None
-        self.changed = True
+        if data != self.bin_data:
+            self.bin_data = data
+            self.text_data = None
+            self.changed = True
+            return True
+        return False
+
+    def _smudge_check(self, filter):
+        '''Run `smudge`, checking that `clean` properly restores the content'''
+        if not filter.config.get('smudge_check_clean', True):
+            filter.smudge(content)
+            return
+
+        new_content = self.copy()
+        filt_log.debug('%s calling smudge on %r', self.path, filter)
+        filter.smudge(new_content)
+
+        check_content = new_content.copy()
+        check_content.is_smudged = True
+        filt_log.debug('%s calling clean on %r', self.path, filter)
+        filter.clean(check_content)
+        if check_content == self:
+            self.set_from(new_content)
+            self.changed |= new_content.changed
+        else:
+            filt_log.warning(
+                '%s: applying filter %r results in text that '
+                'does not restore properly',
+                self.path, filter)
+
+    def smudge(self, filters):
+        for filter in filters:
+            self._smudge_check(filter)
+
+        self.is_smudged = True
+
+    def clean(self, filters):
+        for filter in reversed(filters):
+            filter.clean(self)
+
+        self.is_smudged = False
 
 class GitFilter:
     args = None
@@ -402,15 +480,13 @@ class GitFilter:
                 content = FileContent(Path(path), data, cmd == 'clean')
 
                 try:
-                    for cf in reversed(filters):
-                        cf.clean(content)
-                    self.clean(content)
                     if cmd == 'smudge':
-                        for cf in filters:
-                            cf.smudge(content)
+                        content.smudge(filters)
+                    else:
+                        content.clean(filters)
 
                 except Exception:
-                    traceback.print_exc()
+                    proc_log.exception('Failed to %s %s', cmd, path)
                     self.write_packet('status=error')
                     self.flush()
                     continue
@@ -479,18 +555,6 @@ class GitFilter:
     def __repr__(self):
         params = ", ".join(f'{k}={v!r}' for k, v in self.config.items())
         return f'{type(self).__name__}({params})'
-
-class MultiFilter(GitFilter):
-    def __init__(self, filters):
-        super().__init__({})
-        self.filters = filters
-
-    def update_config(self):
-        for cf in self.filters:
-            cf.update_config()
-
-    def get_filters(self, path):
-        return self.filters
 
 class ConfigDispatchFilter(GitFilter):
     def __init__(self, config):

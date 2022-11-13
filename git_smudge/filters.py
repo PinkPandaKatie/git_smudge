@@ -46,14 +46,14 @@ def line_end(text, pos):
         return len(text)
 
 class SimpleFilter(GitFilter):
-    def _set_from_config(self, /, search, replace, idempotent=True, **kw):
+    def _set_from_config(self, /, search, replace, check=True, **kw):
         super()._set_from_config(**kw)
         self.search = search
         self.replace = replace
-        self.idempotent = idempotent
+        self.check = check
 
     def clean(self, content):
-        if content.is_smudged or self.idempotent:
+        if content.is_smudged:
             content.set_text(content.get_text().replace(self.replace, self.search))
 
     def smudge(self, content):

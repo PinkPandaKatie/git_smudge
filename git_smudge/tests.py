@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import re
 import argparse
 import unittest
 import tempfile
@@ -172,10 +173,10 @@ class TestCase(unittest.TestCase):
         content.set_text(clean)
 
         with self.subTest(t=clean, s=expect, p=path, **kw):
-            filter.smudge(content)
+            content.smudge([filter])
             self.assertEqual(content.get_text(), expect)
 
-            filter.clean(content)
+            content.clean([filter])
 
             # First make sure that it actually changed the text
             self.assertNotEqual(content.get_text(), expect)
@@ -193,7 +194,6 @@ class TestCase(unittest.TestCase):
         for kw in INSERT_TESTS:
             smudge_expect = f(**kw, lines=TEST_LINES, comment=comments)
             self.do_test_filter(filter, kw, path, smudge_expect)
-
 
     def test_insert_block_c(self):
         self.do_test_inserts('css', Path('test.xxx'), git_smudge.COMMENT_C, True)
@@ -221,6 +221,52 @@ class TestCase(unittest.TestCase):
             fname, comments = comment_styles[i % len(comment_styles)]
             commented = build_comment_out_text(comment=comments, **kw)
             self.do_test_filter(filter, kw, Path(fname), commented)
+
+    def test_check(self):
+        filter = filters.SimpleFilter({'search': 'search_text', 'replace': 'replace_text'})
+        filter.update_config()
+
+        content = git_smudge.FileContent(Path('test.txt'), None, False)
+
+        content.set_text('some x_text data')
+        log.debug('check filter: %r', content.text_data)
+        content.changed = False
+        content.smudge([filter])
+        filter.smudge(content)
+        self.assertEqual(content.get_text(), 'some x_text data')
+        self.assertEqual(content.changed, False)
+
+        content.set_text('some search_text data')
+        log.debug('check filter: %r', content.text_data)
+        content.changed = False
+        content.smudge([filter])
+        self.assertEqual(content.get_text(), 'some replace_text data')
+        self.assertEqual(content.changed, True)
+
+        expect_error = re.compile(
+            r"test\.txt: applying filter .* results in text that does not restore properly")
+
+        content.set_text('some replace_text data')
+        log.debug('check filter: %r', content.text_data)
+        content.changed = False
+        with self.assertLogs('filters', 'WARN') as cm:
+            content.smudge([filter])
+        self.assertRegex(cm.output[0], expect_error)
+
+        self.assertEqual(content.get_text(), 'some replace_text data')
+        self.assertEqual(content.changed, False)
+
+
+        content.set_text('some replace_text data search_text')
+        log.debug('check filter: %r', content.text_data)
+        content.changed = False
+        with self.assertLogs('filters', 'WARN') as cm:
+            content.smudge([filter])
+        self.assertRegex(cm.output[0], expect_error)
+
+        self.assertEqual(content.get_text(), 'some replace_text data search_text')
+        self.assertEqual(content.changed, False)
+
 
     def get_filters_for_args(self, argv):
         p = argparse.ArgumentParser(description='')

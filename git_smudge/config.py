@@ -356,8 +356,9 @@ class Config:
 
     def warn_config_newer(self):
         if self.check_config_newer():
-            log.warn('Configuration %s has changed, please run `git smudge apply`',
-                     self.config_path)
+            log.warning(
+                'Configuration %s has changed, please run `git smudge apply`',
+                self.config_path)
 
     def load(self):
         self.working_config = FilterConfig.load_json(self.working_config_path)
