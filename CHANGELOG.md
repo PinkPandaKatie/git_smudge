@@ -1,3 +1,10 @@
+[Version 0.0.7 (2022-11-13)](https://pypi.org/project/git_smudge/0.0.7/)
+============================
+
+* Add check and warning when applying a filter results in text that cannot be restored ([bf204c6](https://gitlab.com/ktpanda/git_smudge/-/commit/bf204c66a62af9a5d97c89a07bab1026069dcf63))
+* Move filters to a separate module ([07369ce](https://gitlab.com/ktpanda/git_smudge/-/commit/07369cecbe582a0f645b0c72d05dce49fb346812))
+
+
 [Version 0.0.6 (2022-11-13)](https://pypi.org/project/git_smudge/0.0.6/)
 ============================
 
