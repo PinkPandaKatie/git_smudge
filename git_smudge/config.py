@@ -276,8 +276,8 @@ class Config:
     def build_filter(self, obj):
         type = obj['type']
         cls = self.filter_classes[type.lower()]
-        filter = cls(**obj)
-
+        filter = cls(obj)
+        filter.update_config()
         return filter
 
     def _build_filter_list(self, filter_list, obj):
