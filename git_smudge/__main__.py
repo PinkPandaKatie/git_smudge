@@ -31,7 +31,7 @@ import argcomplete
 import logging
 
 from git_smudge import VERSION, LANG_MAP, add_default_args, ConfigDispatchFilter
-from git_smudge import SimpleTextFilter, InsertLineFilter, CommentOutFilter, MultiFilter
+from git_smudge import SimpleFilter, InsertLineFilter, CommentOutFilter, MultiFilter
 
 from git_smudge.config import Config
 
@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 
 class AddSimpleFilterAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
-        filter = SimpleTextFilter({
+        filter = SimpleFilter({
             'search': values[0],
             'replace': values[1]
         })
@@ -129,6 +129,18 @@ def add_arguments_for_main(p):
         help='Set a maximum match count for the last --comment filter. Default: comment '
         'out all matching lines')
 
+def setup_logging(debug):
+    if os.getenv('GIT_SMUDGE_DEBUG') not in {None, '', '0'}:
+        debug = True
+
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG if debug else logging.INFO)
+
+    console_formatter = logging.Formatter('%(levelname)s: [%(name)s] %(message)s')
+    console_handler = logging.StreamHandler(sys.stderr)
+    console_handler.setFormatter(console_formatter)
+    root.addHandler(console_handler)
+
 
 def main(prog='git-smudge'):
     p = argparse.ArgumentParser(prog=prog, description=f'git_smudge version {VERSION}')
@@ -139,16 +151,7 @@ def main(prog='git-smudge'):
 
     args = p.parse_args()
 
-    if os.getenv('GIT_SMUDGE_DEBUG') not in {None, '', '0'}:
-        args.debug = True
-
-    root = logging.getLogger()
-    root.setLevel(logging.DEBUG if args.debug else logging.INFO)
-
-    console_formatter = logging.Formatter('%(levelname)s: [%(name)s] %(message)s')
-    console_handler = logging.StreamHandler(sys.stderr)
-    console_handler.setFormatter(console_formatter)
-    root.addHandler(console_handler)
+    setup_logging(args.debug)
 
     if args.process_config:
         args.process = True

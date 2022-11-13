@@ -3,6 +3,7 @@ import argparse
 import unittest
 import tempfile
 import shutil
+import logging
 from pathlib import Path
 
 import git_smudge
@@ -65,75 +66,82 @@ for pre_text in ('', 'pre_text\n'):
 CONFIG_TEST_PATHS = [
     ('root.txt', []),
     ('root.c', [
-        ('SimpleTextFilter', 'search', 'filter1')
+        ('SimpleFilter', 'search', 'filter1')
     ]),
     ('foo.c', [
-        ('SimpleTextFilter', 'search', '1234')
+        ('SimpleFilter', 'search', '1234')
     ]),
     ('root.py', [
-        ('SimpleTextFilter', 'search', 'root')
+        ('SimpleFilter', 'search', 'root')
     ]),
     ('subdir/test.c', [
-        ('SimpleTextFilter', 'search', 'filter1'),
+        ('SimpleFilter', 'search', 'filter1'),
         ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleTextFilter', 'search', 'filter1'),
+        ('SimpleFilter', 'search', 'filter1'),
         ('InsertLineFilter', 'after', 'filter2')
     ]),
     ('subdir/foo.c', [
         ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleTextFilter', 'search', 'filter1'),
+        ('SimpleFilter', 'search', 'filter1'),
         ('InsertLineFilter', 'after', 'filter2'),
-        ('SimpleTextFilter', 'search', '1234')
+        ('SimpleFilter', 'search', '1234')
     ]),
     ('subdir/foo.txt', []),
     ('subdir/notroot.py', [
         ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleTextFilter', 'search', 'filter1'),
+        ('SimpleFilter', 'search', 'filter1'),
         ('InsertLineFilter', 'after', 'filter2')
     ]),
     ('subdir/special.c', [
         ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleTextFilter', 'search', 'filter1'),
+        ('SimpleFilter', 'search', 'filter1'),
     ]),
     ('subdir2/special.c', [
         ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleTextFilter', 'search', 'filter1'),
+        ('SimpleFilter', 'search', 'filter1'),
     ]),
 ]
 
-CONFIG_JSON = r'''{
-    "named_filters": {
-        "filter1": {
-            "type": "SimpleTextFilter",
-            "search": "filter1",
-            "replace": "qwer"
-        },
-        "filter2": [
-            ["filter3"],
-            {
-                "type": "InsertLineFilter",
-                "after": "filter2",
-                "insert": "test1\ntest2",
-                "block": false
-            }
-        ],
-        "filter3": [
-            {
-                "type": "CommentOutFilter",
-                "match": "filter3"
-            },
-            "filter1"
-        ]
-    },
+CONFIG_TOML = '''
+[filters.filter1]
+type = "simple"
+search = "filter1"
+replace = "qwer"
+files = ["*.c", "!foo.c" ]
 
-    "rules": [
-        ["filter1", "*.c", "^foo.c"],
-        ["filter2", "subdir/*", "^*.txt"],
-        [["filter3", "^filter1", "^filter2"], "special.c"],
-        [{"type": "SimpleTextFilter", "search": "1234", "replace": "5678"}, "foo.c"],
-        [[{"type": "SimpleTextFilter", "search": "root", "replace": "boot"}], "/*.py"]
-    ]
-}'''
+[filters.filter2]
+filters = "filter3"
+type = "InsertLine"
+after = 'filter2'
+insert = [ "test1", "test2" ]
+files = [ "subdir/*", "!*.txt" ]
+
+[filters.filter3]
+filters = [
+   { type = 'CommentOut', match = 'filter3' },
+   "filter1"
+]
+
+[[rule]]
+filters = [ "filter1", "filter2" ]
+files = "!special.c"
+
+[[rule]]
+filters = "filter3"
+files  = "special.c"
+
+[filters.foo]
+type = "Simple"
+search = "1234"
+replace = "5678"
+files = "foo.c"
+
+[filters.rootpy]
+type = "Simple"
+search = "root"
+replace = "boot"
+files = "/*.py"
+'''
 
 class TestCase(unittest.TestCase):
     def setUp(self):
@@ -213,7 +221,7 @@ class TestCase(unittest.TestCase):
         )
 
         self.assertEqual(len(filters), 1)
-        self.assertIsInstance(filters[0], git_smudge.SimpleTextFilter)
+        self.assertIsInstance(filters[0], git_smudge.SimpleFilter)
         self.assertEqual(filters[0].search, 'abcd')
         self.assertEqual(filters[0].replace, 'defg')
 
@@ -237,7 +245,7 @@ class TestCase(unittest.TestCase):
         self.assertListEqual(filters[1].lines, ['insert 1', 'insert 2'])
         self.assertEqual(filters[1].block, True)
 
-        self.assertIsInstance(filters[2], git_smudge.SimpleTextFilter)
+        self.assertIsInstance(filters[2], git_smudge.SimpleFilter)
         self.assertEqual(filters[2].search, 'abcd')
         self.assertEqual(filters[2].replace, 'defg')
 
@@ -261,8 +269,8 @@ class TestCase(unittest.TestCase):
 class ConfigTests(unittest.TestCase):
     def setUp(self):
         self.tempdir = Path(tempfile.mkdtemp(prefix='git_smudge_unittest'))
-        self.config_path = self.tempdir / 'config.json'
-        self.config_path.write_text(CONFIG_JSON, encoding='ascii')
+        self.config_path = self.tempdir / 'config.toml'
+        self.config_path.write_text(CONFIG_TOML, encoding='ascii')
 
     def tearDown(self):
         shutil.rmtree(self.tempdir)
@@ -271,11 +279,11 @@ class ConfigTests(unittest.TestCase):
         cfg = config.Config(self.config_path)
         cfg.load()
         nf = cfg.named_filters
-        self.assertSetEqual(set(nf), {'filter1', 'filter2', 'filter3'})
+        self.assertSetEqual(set(nf), {'filter1', 'filter2', 'filter3', 'foo', 'rootpy'})
 
         filter_list = nf['filter1']
         self.assertEqual(len(filter_list), 1)
-        self.assertIsInstance(filter_list[0], git_smudge.SimpleTextFilter)
+        self.assertIsInstance(filter_list[0], git_smudge.SimpleFilter)
 
         filter_list = nf['filter2']
         self.assertEqual(len(filter_list), 2)
@@ -301,4 +309,5 @@ class ConfigTests(unittest.TestCase):
                 self.assertEqual([type(f).__name__ for f in filters], [f[0] for f in expect_filters])
 
 if __name__ == '__main__':
+    git_smudge.__main__.setup_logging(False)
     unittest.main()

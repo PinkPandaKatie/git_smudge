@@ -27,15 +27,58 @@ import fnmatch
 import subprocess
 import logging
 
+if sys.version_info < (3, 11):
+    import tomli as tomllib
+else:
+    import tomllib
+
 from pathlib import Path
 
-from ktpanda.fileutils import load_json, save_json
-
-from git_smudge import GitFilter, SimpleTextFilter, InsertLineFilter, CommentOutFilter
+from git_smudge import GitFilter, SimpleFilter, InsertLineFilter, CommentOutFilter
 
 log = logging.getLogger('config')
 
 MAX_FILTER_LIST = 5000
+
+CONFIG_TEMPLATE = r'''
+## Example configuration
+
+## Define a simple filter that applies to all .c files except foo.c
+# [filters.filter1]
+# type = "Simple"
+# search = "filter1"
+# replace = "qwer"
+# files = [ "*.c", "!foo.c" ]
+
+## Define an insert filter that applies to all files in 'subdir/' except .txt files
+# [filters.filter2]
+# type = "InsertLine"
+# after = 'filter2'
+# insert = [ "test1", "test2" ]
+# files = [ "subdir/*", "!*.txt" ]
+
+## Define a multi-part filter that applies to all .js files in the project root
+# [filters.filter3]
+# files = "/*.js"
+#
+# [[filters.filter3.filters]]
+# type = "InsertLine"
+# after = 'old_call\(123, (.*)\)'
+# insert = [ 'new_call(456, $1);']
+#
+# [[filters.filter3.filters]]
+# type = "CommentOut"
+# match = 'old_call\(123, (.*)\)'
+
+# Add an extra match patterns
+# [[rule]]
+# filters = [ "filter1", "filter2" ]
+# files = "!special.c"
+#
+# [[rule]]
+# filters = "filter3"
+# files  = "special.c"
+'''
 
 class CacheDict(dict):
     '''Works like `defaultdict`, except it passes the key to the factory function'''
@@ -60,6 +103,9 @@ def _filter_list_json(lst):
     rtn = [(filt if isinstance(filt, str) else filt.config) for filt in lst]
     return rtn[0] if len(rtn) == 1 else rtn
 
+def item_or_list(val):
+    return val if isinstance(val, list) else [val]
+
 class Pattern:
     def __init__(self, pat):
         self.dir_pattern, self.file_pattern = pat
@@ -71,96 +117,88 @@ class Rule:
         self.filter_list = filter_list
         self.file_patterns = file_patterns
 
-    def tojson(self):
-        rtn = [_filter_list_json(self.filter_list)]
-        rtn.extend(self.file_patterns)
-
-
 class Config:
     def __init__(self, path):
         self.path = path
-        self.last_loaded = {}
         self.filter_classes = {}
         self.named_filters = {}
-        self.rules = []
 
         self.rule_patterns = {}
 
-        for cls in (SimpleTextFilter, InsertLineFilter, CommentOutFilter):
+        for cls in (SimpleFilter, InsertLineFilter, CommentOutFilter):
             self.add_filter_class(cls)
 
     @classmethod
     def from_git(cls):
-        return cls(get_path('git-smudge.config.json'))
+        return cls(get_path('git-smudge.config.toml'))
 
     def add_filter_class(self, cls):
         name = cls.__name__
         if name.endswith('Filter'):
             name = name[:-6]
-        self.filter_classes[] = cls
+        self.filter_classes[name.lower()] = cls
 
     def load(self):
-        data = load_json(self.path, {})
+        try:
+            with self.path.open('rb') as fp:
+                data = tomllib.load(fp)
+        except FileNotFoundError:
+            return
 
-        self.last_loaded = data
-
-        self.named_filters = {
-            k: self.build_filter_list(v)
-            for k, v in data.get('named_filters', {}).items()
-        }
-
-        self.rules = [
-            Rule(self.build_filter_list(val[0]), val[1:])
-            for val in data.get('rules', ())
-        ]
+        filter_rules = CacheDict(lambda k: [])
+        for rule in data.get('rule', ()):
+            files = item_or_list(rule.get('files', []))
+            for filter in item_or_list(rule.get('filters', [])):
+                filter_rules[filter].extend(files)
 
         patterns = self.rule_patterns = CacheDict(Pattern)
+        filters = self.named_filters = {}
+        for name, obj in data.get('filters', {}).items():
+            filters[name] = self.build_filter_list(obj)
 
-        for rule in self.rules:
-            for pat in rule.file_patterns:
-                if exclude := pat.startswith('^'):
-                    pat = pat[1:]
+            files = item_or_list(obj.get('files', []))
+            files.extend(filter_rules[name])
+            for pattern in files:
+                if exclude := pattern.startswith('!'):
+                    pattern = pattern[1:]
 
                 # If there is no '/' in the rule, then it applies to the filename only
-                dirpart, sep, filepart = pat.rpartition('/')
+                dirpart, sep, filepart = pattern.rpartition('/')
                 if sep:
                     dirpart = dirpart.lstrip('/')
                 else:
                     dirpart = '*'
 
                 if exclude:
-                    patterns[dirpart, filepart].exclude_rules.append(rule)
+                    patterns[dirpart, filepart].exclude_rules.append(name)
                 else:
-                    patterns[dirpart, filepart].include_rules.append(rule)
+                    patterns[dirpart, filepart].include_rules.append(name)
 
-        if not data:
-            self.save()
-
-    def save(self, force=False):
-        save_data = {
-            'named_filters': {
-                name: _filter_list_json(filter_list)
-                for name, filter_list in self.named_filters.items()
-            },
-            'rules': [rule.tojson() for rule in self.rules]
-        }
-        if force or save_data != self.last_loaded:
-            save_json(self.path, save_data)
-            self.last_loaded = save_data
+    def setup(self):
+        if not self.path.exists():
+            self.path.write_text(CONFIG_TEMPLATE, encoding='ascii')
+            print(f'Created template configuration in {self.path.absolute()}')
 
     def build_filter(self, obj):
         type = obj['type']
-        cls = self.filter_classes[type]
-        filter = cls(obj)
-        filter.update_config()
+        cls = self.filter_classes[type.lower()]
+        filter = cls(**obj)
+
         return filter
 
     def _build_filter_list(self, filter_list, obj):
         if isinstance(obj, dict):
-            filter_list.append(self.build_filter(obj))
+            sub_filters = obj.get('filters')
+            if sub_filters:
+                self._build_filter_list(filter_list, sub_filters)
+
+            if obj.get('type'):
+                filter_list.append(self.build_filter(obj))
+
         elif isinstance(obj, list):
             for part in obj:
                 self._build_filter_list(filter_list, part)
+
         elif isinstance(obj, str):
             filter_list.append(obj)
         else:
@@ -212,13 +250,8 @@ class Config:
         exclude_filters = set()
         seen_filters = set()
         rtnlist = []
-        for rule in self.rules:
-            if rule in include_rules:
-                for filter in rule.filter_list:
-                    if isinstance(filter, str) and filter.startswith('^'):
-                        exclude_filters.add(filter[1:])
-                    elif filter not in seen_filters:
-                        seen_filters.add(filter)
-                        rtnlist.append(filter)
+        for name, filter_list in self.named_filters.items():
+            if name in include_rules:
+                rtnlist.extend(filter_list)
 
         return [filter for filter in rtnlist if filter not in exclude_filters]

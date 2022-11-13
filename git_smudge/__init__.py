@@ -504,7 +504,7 @@ class ConfigDispatchFilter(GitFilter):
 
         return filters
 
-class SimpleTextFilter(GitFilter):
+class SimpleFilter(GitFilter):
     def _set_from_config(self, /, search, replace, idempotent=True, **kw):
         super()._set_from_config(**kw)
         self.search = search
