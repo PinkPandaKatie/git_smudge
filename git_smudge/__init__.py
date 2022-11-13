@@ -55,6 +55,7 @@ DEBUG = False
 
 # Line comments
 COMMENT_HASH = '# ', ''
+COMMENT_SLASH = '/ ', ''
 COMMENT_DSLASH = '// ', ''
 COMMENT_SEMI = '; ', ''
 COMMENT_DDASH = '-- ', ''
@@ -70,6 +71,7 @@ COMMENT_SGML = '<!-- ', ' -->'
 COMMENT_PASCAL = '(* ', ' *)'
 COMMENT_HASKELL = '{- ', ' -}'
 COMMENT_LUA = '--[=[ ', ' ]=]'
+COMMENT_JINJA = '{# ', ' #}'
 
 EXT_MAP = {}
 LANG_MAP = {}
@@ -124,6 +126,8 @@ LANG_MAP = {
     'Postscript': (COMMENT_PCT,    None,            'ps'),
 
      # Weirdos
+    'Jinja':      (None,           COMMENT_JINJA,   'jinja'),
+    'Slime':      (COMMENT_SLASH,  None,            'slime'),
     'Fortran 90': (COMMENT_EXCL,   None,            'f for f90'),
     'Pascal':     (None,           COMMENT_PASCAL,  'pas'),
     'Batch':      (COMMENT_REM,    None,            'bat'),
