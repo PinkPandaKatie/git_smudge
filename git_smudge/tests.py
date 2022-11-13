@@ -10,6 +10,8 @@ import git_smudge
 import git_smudge.__main__
 from git_smudge import config
 
+log = logging.getLogger(__name__)
+
 def build_clean_text(pre_text, indent, match_part, post_text, **kw):
     return pre_text + indent + match_part + post_text
 
@@ -232,23 +234,29 @@ class TestCase(unittest.TestCase):
 class ConfigTests(unittest.TestCase):
     def setUp(self):
         self.tempdir = Path(tempfile.mkdtemp(prefix='git_smudge_unittest'))
-        self.config_path = self.tempdir / 'config.toml'
+        self.gitdir = self.tempdir / 'gitdir'
+        self.gitdir.mkdir()
+
+        self.config_path = self.gitdir / 'git-smudge.toml'
         self.config_path.write_text(CONFIG_TOML, encoding='ascii')
+
         (self.tempdir / 'plugin-test.py').write_text(PLUGIN_TEST)
 
     def tearDown(self):
         shutil.rmtree(self.tempdir)
 
     def test_config_1(self):
+        cfg = config.Config(self.tempdir, self.gitdir)
+        self.assertEqual(self.config_path, cfg.config_path)
 
-        cfg = config.Config(self.tempdir, self.config_path)
-        cfg.load()
-        self.assertSetEqual(set(cfg.filter_classes), {
+        cfg.load_new()
+        filter_conf = cfg.new_config
+
+        self.assertSetEqual(set(filter_conf.filter_classes), {
             'test', 'simple', 'insertline', 'commentout'
         })
-        TestFilter = cfg.filter_classes['test']
 
-        nf = cfg.named_filters
+        nf = filter_conf.named_filters
         self.assertSetEqual(set(nf), {'filter1', 'filter2', 'filter3', 'foo', 'rootpy'})
 
         filter_list = nf['filter1']
@@ -266,7 +274,7 @@ class ConfigTests(unittest.TestCase):
         self.assertIsInstance(filter_list[0], git_smudge.CommentOutFilter)
         self.assertIsInstance(filter_list[1], git_smudge.SimpleFilter)
 
-        pats = cfg.rule_patterns
+        pats = filter_conf.rule_patterns
         self.assertSetEqual(set(pats), {
             ('*', '*.c'), ('*', 'foo.c'), ('subdir', '*'), ('*', '*.txt'),
             ('*', 'special.c'), ('', '*.py')
@@ -274,7 +282,7 @@ class ConfigTests(unittest.TestCase):
 
         for path, expect_filters in CONFIG_TEST_PATHS:
             with self.subTest(path=path):
-                filters = cfg.get_filters_for_path(path)
+                filters = filter_conf.get_filters_for_path(path)
                 self.assertEqual([type(f).__name__ for f in filters], [f[0] for f in expect_filters])
 
 if __name__ == '__main__':

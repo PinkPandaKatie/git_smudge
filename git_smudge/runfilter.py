@@ -6,6 +6,7 @@ def main():
     setup_logging(False)
     cfg = Config.from_git()
     cfg.load()
+    cfg.warn_config_newer()
     filter = ConfigDispatchFilter(cfg)
     try:
         filter.run_process()

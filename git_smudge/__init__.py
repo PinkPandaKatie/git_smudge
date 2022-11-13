@@ -218,6 +218,10 @@ class FileContent:
         self.is_smudged = False
         self.changed = False
 
+    @classmethod
+    def load(cls, path, is_smudged=False):
+        return cls(path, path.read_bytes(), is_smudged)
+
     def get_text(self):
         '''Retrieves the current text, converting it from binary if necessary'''
         if self.text_data is not None:
@@ -512,7 +516,7 @@ class ConfigDispatchFilter(GitFilter):
         self.cfg = config
 
     def get_filters(self, path):
-        return self.cfg.get_filters_for_path(path)
+        return self.cfg.working_config.get_filters_for_path(path)
 
 class SimpleFilter(GitFilter):
     def _set_from_config(self, /, search, replace, idempotent=True, **kw):
@@ -538,9 +542,12 @@ class InsertLineFilter(GitFilter):
 
         super()._set_from_config(**kw)
 
-        self.lines = insert.split('\n')
-        if self.lines[-1] == '':
-            self.lines.pop()
+        if isinstance(insert, str):
+            insert = insert.split('\n')
+            if insert[-1] == '':
+                insert.pop()
+
+        self.lines = insert
 
         self.comment_style = comment_style
         self.block = block if block is not None else len(self.lines) > 1

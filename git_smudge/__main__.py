@@ -28,26 +28,71 @@ import sys
 import os
 import argparse
 import argcomplete
+import subprocess
 import logging
 
-from git_smudge import VERSION, LANG_MAP, add_common_args, ConfigDispatchFilter
-from git_smudge.config import Config
+from git_smudge import VERSION, LANG_MAP, add_common_args
+from git_smudge.config import Config, run_git
+
+from ktpanda.cli import Parser, arg
 
 log = logging.getLogger(__name__)
 
+arg_parser = Parser(description=f'git_smudge version {VERSION}')
+command = arg_parser.command
+
+@command('setup',
+         help="Set up the repository / worktree to enable git-smudge and create an empty "
+         "configuration if it doesn't exist")
+def cmd_setup(parser, args):
+    cfg = load_config()
+    cfg.setup()
+
+@command('apply',
+         help='Update the configuration from git-smudge.toml and apply changes to files')
+@arg('-N', '--no-update-files', help="Apply the new configuration but do not update any files")
+def cmd_apply(parser, args):
+    cfg = load_config()
+    cfg.apply(not args.no_update_files)
+
+@command('clean',
+         help='Undo any changes made to files, as if an empty configuration were applied')
+def cmd_clean(parser, args):
+    cfg = load_config()
+    cfg.load_blank()
+    cfg.apply()
+
+@command('comment-styles',
+         help='List all available values for `comment_style`')
+def cmd_list_style(parser, args):
+    for lang, (line, block, extensions) in LANG_MAP.items():
+        extensions = ', '.join(extensions.split())
+        print(f'{lang}, {extensions}:')
+        if line:
+            print(f'   {line[0]}LINE{line[1]}')
+        if block:
+            print(f'   {block[0]}BLOCK{block[1]}')
+        print()
+
+@command('edit', help='Edit the git-smudge configuration file')
+@arg('-a', '--apply', action='store_true', help="Apply the new configuration after editing")
+def cmd_edit(parser, args):
+    cfg = load_config()
+    editor = run_git(['var', 'GIT_EDITOR']).stdout.strip()
+    subprocess.run(f'{editor} git-smudge.toml', shell=True, cwd=cfg.config_path.parent)
+    if args.apply:
+        cfg.apply()
+    else:
+        print('Run `git smudge apply` to apply the new configuration', file=sys.stderr)
+
+def load_config():
+    cfg = Config.from_git()
+    cfg.load()
+    return cfg
+
 def add_arguments_for_main(p):
-    p.set_defaults(filters=[])
-
+    p.set_defaults(debug=False)
     add_common_args(p)
-
-    p.add_argument(
-        '--setup', action='store_true',
-        help='Set up the repository to enable git-smudge and create an empty '
-        'configuration if it doesn\'t exist')
-
-    p.add_argument(
-        '--list-comment-styles', action='store_true',
-        help='List all available values for `comment_style`')
 
 def setup_logging(debug):
     if os.getenv('GIT_SMUDGE_DEBUG') not in {None, '', '0'}:
@@ -56,13 +101,13 @@ def setup_logging(debug):
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if debug else logging.INFO)
 
-    console_formatter = logging.Formatter('%(levelname)s: [%(name)s] %(message)s')
+    console_formatter = logging.Formatter('git-smudge: %(levelname)s: [%(name)s] %(message)s')
     console_handler = logging.StreamHandler(sys.stderr)
     console_handler.setFormatter(console_formatter)
     root.addHandler(console_handler)
 
 def main(prog='git-smudge'):
-    p = argparse.ArgumentParser(prog=prog, description=f'git_smudge version {VERSION}')
+    p = arg_parser.root_parser
 
     add_arguments_for_main(p)
 
@@ -72,23 +117,7 @@ def main(prog='git-smudge'):
 
     setup_logging(args.debug)
 
-    if args.setup:
-        cfg = Config.from_git()
-        cfg.setup()
-        return
-
-    if args.list_comment_styles:
-        for lang, (line, block, extensions) in LANG_MAP.items():
-            extensions = ', '.join(extensions.split())
-            print(f'{lang}, {extensions}:')
-            if line:
-                print(f'   {line[0]}LINE{line[1]}')
-            if block:
-                print(f'   {block[0]}BLOCK{block[1]}')
-            print()
-        return
-
-    p.print_help()
+    arg_parser.dispatch(args)
 
 if __name__ == '__main__':
     main('python3 -m git_smudge')

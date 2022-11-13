@@ -8,24 +8,63 @@ working tree of a repository.
 
 Run
 
-    $ pip3 install git-smudge
+```
+$ pip3 install git-smudge
+```
 
 ## Setting up a filter
 
-There are two steps to setting up a filter in your repository. The first is to define the
-filter using `git config` and the second is to apply the filter to specific files using
-`.git/info/attributes`.
+The first step is to run:
 
-> Note: All commands here are assuming you're using `bash` or another Bourne-like
-> shell. If you're using Windows, you should have `GIT Bash` installed.
-
-```sh
-$ git config filter.replacename.process 'git-smudge --process --simple "Firefox" "Katiefox"'
-
-$ echo *.cpp filter=replacename >> .git/info/attributes
+```
+$ git smudge setup
 ```
 
-> Note: You could technically use `.gitattributes`, but since that file usually gets
-> checked into the repo, it's not good to put local settings there.
+This will do three things:
 
-## TODO: More documentation here
+* It will create `.git/git-smudge.toml`, and pre-populate it with comments explaining how
+  to define filters. For more information on the TOML format, see [the TOML site](https://toml.io/en/v1.0.0).
+
+* It will run `git config filter.git-smudge 'python3 -m git_smudge.runfilter'`. This tells
+  `git` how to run our filters.
+
+* It will add `* filter=git-smudge` to `.git/info/attributes` which tells `git` to have
+  `git-smudge` handle filtering for all files. Only files which match filters in
+  `git-smudge.toml` are actually updated, however.
+
+You can run `git smudge edit` to edit the configuration file, or you can just open it in
+your normal editor.
+
+Once you have your configuration set up, run:
+
+```
+$ git smudge apply
+```
+
+This will read `git-smudge.toml` and apply any filters defined there to the files in your
+working tree. If you had already defined filters previously, it will reverse those changes
+(using a saved copy of the old configuration). If there are any errors, `git smudge apply`
+will try to undo any changes and get back to the previous working state.
+
+If you want to undo all changes, as if a blank configuration were applied, run:
+
+```
+$ git smudge clean
+```
+
+## Plugins
+
+`git smudge` supports defining custom filters by specifying a path to a Python
+script. This script should subclass `GitFilter` (which is pre-defined when executing the
+script). A class which is named `XYZFilter` would define a filter named `XYZ` or `xyz`
+(filter names are case-insensitive).
+
+The filter class has two methods, `clean` and `smudge`. Both methods take a single
+parameter, `content`, which is used to manage the content of the file. This object has an
+attribute `path`, which is an instance of `pathlib.Path`, and methods `get_text()`,
+`set_text()`, `get_binary()`, and `set_binary()`. Most filters will be working with text,
+but the data can be converted to and from binary as needed.
+
+When running `git smudge apply`, the contents of the plugin script is saved to the working
+configuration so that the exact code can be run to reverse those changes even if the code
+changes.
