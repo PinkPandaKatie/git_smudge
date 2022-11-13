@@ -50,7 +50,9 @@ def cmd_setup(parser, args):
 
 @command('apply',
          help='Update the configuration from git-smudge.toml and apply changes to files')
-@arg('-N', '--no-update-files', help="Apply the new configuration but do not update any files")
+@arg('-N', '--no-update-files',
+     action='store_true',
+     help="Apply the new configuration but do not update any files")
 def cmd_apply(parser, args):
     cfg = load_config()
     cfg.apply(not args.no_update_files)

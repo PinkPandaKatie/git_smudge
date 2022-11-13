@@ -418,13 +418,9 @@ class Config:
                     prev_data = fpath.read_bytes()
                     content = FileContent(fpath, prev_data, True)
 
-                    for filter in reversed(old_filters):
-                        filter.clean(content)
-
+                    content.clean(old_filters)
                     content.is_smudged = False
-
-                    for filter in new_filters:
-                        filter.smudge(content)
+                    content.smudge(new_filters)
 
                     if content.changed:
                         new_data = content.get_binary()

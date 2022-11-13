@@ -196,7 +196,7 @@ class FileContent:
         self.text_data = None
         self.bin_data = data
         self._encoding = 'utf8', 'strict', False, False
-        self.is_smudged = False
+        self.is_smudged = is_smudged
         self.changed = False
 
     @property
@@ -292,8 +292,6 @@ class FileContent:
     def set_text(self, text):
         '''Set the text content and clear cached binary content.'''
         if text != self.text_data:
-            filt_log.debug('%s old text: %r', self.path, self.text_data)
-            filt_log.debug('%s new text: %r', self.path, text)
             self.text_data = text
             self.bin_data = None
             self.changed = True
@@ -316,12 +314,10 @@ class FileContent:
             return
 
         new_content = self.copy()
-        filt_log.debug('%s calling smudge on %r', self.path, filter)
         filter.smudge(new_content)
 
         check_content = new_content.copy()
         check_content.is_smudged = True
-        filt_log.debug('%s calling clean on %r', self.path, filter)
         filter.clean(check_content)
         if check_content == self:
             self.set_from(new_content)
