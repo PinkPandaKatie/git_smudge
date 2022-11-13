@@ -45,7 +45,7 @@ import argcomplete
 proc_log = logging.getLogger('git-process')
 filt_log = logging.getLogger('filters')
 
-VERSION = "0.0.4"
+VERSION = "0.0.5"
 
 RX_SPACE = re.compile(r'[ \t]*')
 

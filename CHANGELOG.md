@@ -1,3 +1,10 @@
+[Version 0.0.5 (2022-11-12)](https://pypi.org/project/git_smudge/0.0.5/)
+============================
+
+* Add Slime and Jinja comment styles ([1ccc371](https://gitlab.com/ktpanda/git_smudge/-/commit/1ccc371745113f68d746b0cce8df09eb7c1b7b7d))
+* Fix bug where configuration was not applied ([329f85b](https://gitlab.com/ktpanda/git_smudge/-/commit/329f85b92e0c3bbdd7a3f8df0fc2962315eb2b21))
+
+
 [Version 0.0.4 (2022-11-12)](https://pypi.org/project/git_smudge/0.0.4/)
 ============================
 
