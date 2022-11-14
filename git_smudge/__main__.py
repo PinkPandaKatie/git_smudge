@@ -30,6 +30,9 @@ import argparse
 import argcomplete
 import subprocess
 import logging
+import shlex
+from io import StringIO
+from pathlib import Path
 
 from git_smudge import VERSION, LANG_MAP, add_common_args
 from git_smudge.config import Config, run_git
@@ -44,7 +47,14 @@ command = arg_parser.command
 @command('setup',
          help="Set up the repository / worktree to enable git-smudge and create an empty "
          "configuration if it doesn't exist")
+@arg('-n', '--no-completion', action='store_true',
+     help="Do not attempt to install bash-completion scripts")
 def cmd_setup(parser, args):
+    if not args.no_completion:
+        created, path = setup_completion(True)
+        if created:
+            print(f'Created bash-completion script for git-smudge in {path}')
+
     cfg = load_config()
     cfg.setup()
 
@@ -76,6 +86,14 @@ def cmd_list_style(parser, args):
             print(f'   {block[0]}BLOCK{block[1]}')
         print()
 
+@command('comp', help='Reinstall the bash completion script')
+def cmd_comp(parser, args):
+    try:
+        created, path = setup_completion(True)
+        print(f'Set up completion in {path}')
+    except OSError as e:
+        print('Unable to install completion: {e}')
+
 @command('edit', help='Edit the git-smudge configuration file')
 @arg('-a', '--apply', action='store_true', help="Apply the new configuration after editing")
 def cmd_edit(parser, args):
@@ -86,6 +104,51 @@ def cmd_edit(parser, args):
         cfg.apply()
     else:
         print('Run `git smudge apply` to apply the new configuration', file=sys.stderr)
+
+def _getenv_path(var):
+    if value := os.getenv(var):
+        return Path(value)
+    return None
+
+def setup_completion(ignore_existing=False):
+    if not (completion_user_dir := _getenv_path('BASH_COMPLETION_USER_DIR')):
+        data_home = _getenv_path('XDG_DATA_HOME') or (Path.home() / '.local/share')
+        completion_user_dir = data_home / 'bash-completion'
+
+    completion_user_dir = completion_user_dir / 'completions'
+
+    user_path = completion_user_dir / 'git-smudge'
+    if not ignore_existing and user_path.exists():
+        return False, user_path
+
+    text = argcomplete.shellcode(['git-smudge'], True, 'bash', [], None)
+    text += '\n\n_git_smudge() { _python_argcomplete "git-smudge"; }\n'
+
+    # First, try to install it in global completion if we can
+    data_dirs = os.getenv('XDG_DATA_DIRS') or '/usr/local/share:/usr/share'
+    for dir in data_dirs.split(':'):
+        if not dir:
+            continue
+
+        path = Path(dir) / '/bash-completion/completions/git-smudge'
+        if not ignore_existing and path.exists():
+            return False, path
+
+        try:
+            path.write_text(text)
+            return True, path
+        except OSError:
+            pass
+
+    completion_user_dir.mkdir(exist_ok=True, parents=True)
+
+    try:
+        user_path.write_text(text)
+        return True, user_path
+    except OSError as ex:
+        if ignore_existing:
+            raise
+        return False, None
 
 def load_config():
     cfg = Config.from_git()
@@ -108,11 +171,44 @@ def setup_logging(debug):
     console_handler.setFormatter(console_formatter)
     root.addHandler(console_handler)
 
+def fix_comp_line():
+    comp_line = os.getenv('COMP_LINE')
+    comp_point = os.getenv('COMP_POINT') or ''
+    if comp_line is not None:
+        try:
+            comp_point = int(comp_point)
+        except ValueError:
+            comp_point = len(comp_line)
+
+        io = StringIO(comp_line)
+        lex = shlex.shlex(io, posix=True)
+        while True:
+            split_pos = io.tell()
+            tok = lex.read_token()
+            if tok is None:
+                return
+
+            if tok == 'smudge':
+                # If we found the word "smudge", then process the rest of the line past
+                # the current token.
+                split_pos = io.tell()
+                break
+            elif (tok,) in arg_parser.commands:
+                # If we found a supported command, process the rest of the line including
+                # the current token.
+                break
+
+        new_prefix = 'git-smudge '
+        comp_point += len(new_prefix) - split_pos
+        os.environ['COMP_LINE'] = new_prefix + comp_line[split_pos:]
+        os.environ['COMP_POINT'] = str(comp_point)
+
 def main(prog='git-smudge'):
     p = arg_parser.root_parser
 
     add_arguments_for_main(p)
 
+    fix_comp_line()
     argcomplete.autocomplete(p)
 
     args = p.parse_args()

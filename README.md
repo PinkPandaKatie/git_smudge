@@ -12,6 +12,14 @@ Run
 $ pip3 install git-smudge
 ```
 
+If you're using `bash`, run:
+
+```
+$ git smudge comp
+```
+
+This will set up tab completion for `git smudge`
+
 ## Setting up a filter
 
 The first step is to run:
