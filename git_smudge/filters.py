@@ -78,8 +78,8 @@ class InsertLineFilter(GitFilter):
 
         self.comment_style = comment_style
         self.block = block if block is not None else len(self.lines) > 1
-        self.marker_text = marker_text
-        self.marker_esc = re.escape(marker_text)
+        self.marker_text = f'{marker_text}.{self.name}[{self.index}]'
+        self.marker_esc = re.escape(self.marker_text)
 
         if isinstance(after, str):
             after = re.compile(after)
@@ -134,8 +134,8 @@ class CommentOutFilter(GitFilter):
     def _set_from_config(self, /, match, marker_text='SMUDGE CommentOutFilter',
                         comment_style='auto', count=None, **kw):
         super()._set_from_config(**kw)
-        self.marker_text = marker_text
-        self.marker_esc = re.escape(marker_text)
+        self.marker_text = f'{marker_text}.{self.name}[{self.index}]'
+        self.marker_esc = re.escape(self.marker_text)
         self.count = count
         self.comment_style = comment_style
 

@@ -270,10 +270,10 @@ class FilterConfig:
         self.named_filters = filters = {}
         for name, filter_list in self.root.get('filters', {}).items():
             filters[name] = new_filter_list = []
-            for obj in filter_list:
+            for index, obj in enumerate(filter_list):
                 filter_type = obj['type']
                 cls = self.filter_classes[filter_type.lower()]
-                filter = cls(obj)
+                filter = cls(obj, name, index)
                 filter.update_config()
                 new_filter_list.append(filter)
 

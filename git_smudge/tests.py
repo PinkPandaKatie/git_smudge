@@ -19,15 +19,15 @@ def build_clean_text(pre_text, indent, match_part, post_text, **kw):
 def build_insert_test_smudge_block(pre_text, indent, match_part, post_text, lines, comment, **kw):
     return (
         f'{pre_text}{indent}{match_part}'
-        f'\n{indent}{comment[0]}BEGIN SMUDGE InsertLineFilter{comment[1]}'
+        f'\n{indent}{comment[0]}BEGIN SMUDGE InsertLineFilter.test[0]{comment[1]}'
         + ''.join(f'\n{indent}{line}' for line in lines) +
-        f'\n{indent}{comment[0]}END SMUDGE InsertLineFilter{comment[1]}'
+        f'\n{indent}{comment[0]}END SMUDGE InsertLineFilter.test[0]{comment[1]}'
         f'{post_text}'
     )
 def build_insert_test_smudge_line(pre_text, indent, match_part, post_text, lines, comment, **kw):
     return (
         f'{pre_text}{indent}{match_part}'
-        + ''.join(f'\n{indent}{line} {comment[0]}LINE SMUDGE InsertLineFilter{comment[1]}' for line in lines) +
+        + ''.join(f'\n{indent}{line} {comment[0]}LINE SMUDGE InsertLineFilter.test[0]{comment[1]}' for line in lines) +
         f'{post_text}'
     )
 
@@ -35,7 +35,7 @@ def build_comment_out_text(pre_text, indent, match_part, post_text, comment, **k
     text = []
     for line in (indent + match_part).split('\n'):
         split_pos = len(indent) if line.startswith(indent) else 0
-        text.append(f'{line[:split_pos]}{comment[0]}SMUDGE CommentOutFilter [{line[split_pos:]}]{comment[1]}')
+        text.append(f'{line[:split_pos]}{comment[0]}SMUDGE CommentOutFilter.test[0] [{line[split_pos:]}]{comment[1]}')
     return pre_text + '\n'.join(text) + post_text
 
 
@@ -160,7 +160,7 @@ class TestFilter(GitFilter):
             content.set_text(text[11:])
 '''
 
-class TestCase(unittest.TestCase):
+class BasicTests(unittest.TestCase):
     def setUp(self):
         pass
 
@@ -188,7 +188,7 @@ class TestCase(unittest.TestCase):
             'insert': '\n'.join(TEST_LINES),
             'comment_style': comment_style,
             'block': block
-        })
+        }, 'test', 0)
         filter.update_config()
         f = build_insert_test_smudge_block if block else build_insert_test_smudge_line
         for kw in INSERT_TESTS:
@@ -210,7 +210,7 @@ class TestCase(unittest.TestCase):
     def test_comment_out(self):
         filter = filters.CommentOutFilter({
             'match': '(?s)im_start.*im_end'
-        })
+        }, 'test', 0)
         filter.update_config()
         comment_styles = [
             ('test.py', git_smudge.COMMENT_HASH),

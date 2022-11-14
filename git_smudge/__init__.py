@@ -354,7 +354,9 @@ class FileContent:
 class GitFilter:
     args = None
 
-    def __init__(self, config=None, **kw):
+    def __init__(self, config=None, name='', index=0, **kw):
+        self.name = name
+        self.index = index
         if config is None:
             config = {}
         self.config = config
