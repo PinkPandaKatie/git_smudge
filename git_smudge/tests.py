@@ -1,9 +1,12 @@
 #!/usr/bin/python3
+import sys
 import re
+import os
 import argparse
 import unittest
 import tempfile
 import shutil
+import subprocess
 import logging
 from pathlib import Path
 
@@ -66,66 +69,188 @@ for pre_text in ('', 'pre_text\n'):
                     'post_text': post_text,
                 })
 
+TEST_CONTENT_C = '''
+void test() {
+\tfilter1();
+
+\tprintf("filter2\\n");
+
+\ttest("filter3");
+}
+'''
+
+TEST_CONTENT_PY = r'''
+def root():
+    filter1()
+
+    print("filter2")
+
+    test_comment("filter3")
+'''
+
+TEST_CONTENT_TXT = r'''
+test filter1
+
+test filter2
+
+test filter3
+'''
+
+SMUDGE_CONTENT_C_1 = '''
+void test() {
+\tfilter1();
+\t// BEGIN SMUDGE InsertLineFilter.filter1[0]
+\txfilt1_1
+\txfilt1_2
+\t// END SMUDGE InsertLineFilter.filter1[0]
+
+\tprintf("filter2\\n");
+
+\ttest("filter3");
+}
+'''
+
+SMUDGE_CONTENT_C_2 = '''\
+test smudge
+
+void test() {
+\tfilter1();
+
+\tprintf("filter2\\n");
+
+\ttest("filter3");
+}
+'''
+
+SMUDGE_CONTENT_C_3 = '''
+void test() {
+\tfilter1();
+\t// SMUDGE CommentOutFilter.filter2[2] [// BEGIN SMUDGE InsertLineFilter.filter2[1]]
+\txfilt1_1
+\txfilt1_2
+\t// SMUDGE CommentOutFilter.filter2[2] [// END SMUDGE InsertLineFilter.filter2[1]]
+\t// BEGIN SMUDGE InsertLineFilter.filter1[0]
+\txfilt1_1
+\txfilt1_2
+\t// END SMUDGE InsertLineFilter.filter1[0]
+
+\t// SMUDGE CommentOutFilter.filter2[2] [printf("filter2\\n");]
+
+\ttest("xfilt3");
+}
+'''
+
+SMUDGE_CONTENT_C_4 = '''\
+test smudge
+
+void test() {
+\tfilter1();
+\t// SMUDGE CommentOutFilter.filter2[2] [// BEGIN SMUDGE InsertLineFilter.filter2[1]]
+\txfilt1_1
+\txfilt1_2
+\t// SMUDGE CommentOutFilter.filter2[2] [// END SMUDGE InsertLineFilter.filter2[1]]
+
+\t// SMUDGE CommentOutFilter.filter2[2] [printf("filter2\\n");]
+
+\ttest("xfilt3");
+}
+'''
+
+SMUDGE_CONTENT_C_5 = '''
+void test() {
+\tfilter1();
+\t// BEGIN SMUDGE InsertLineFilter.filter3[1]
+\txfilt1_1
+\txfilt1_2
+\t// END SMUDGE InsertLineFilter.filter3[1]
+
+\tprintf("filter2\\n");
+
+\ttest("xfilt3");
+}
+'''
+
+SMUDGE_CONTENT_PY_1 = '''
+def boot():
+    filter1()
+
+    print("filter2")
+
+    test_comment("filter3")
+'''
+
+SMUDGE_CONTENT_PY_2 = '''
+def root():
+    filter1()
+    # SMUDGE CommentOutFilter.filter2[2] [# BEGIN SMUDGE InsertLineFilter.filter2[1]]
+    xfilt1_1
+    xfilt1_2
+    # SMUDGE CommentOutFilter.filter2[2] [# END SMUDGE InsertLineFilter.filter2[1]]
+
+    # SMUDGE CommentOutFilter.filter2[2] [print("filter2")]
+
+    test_comment("xfilt3")
+'''
+
 CONFIG_TEST_PATHS = [
-    ('root.txt', []),
-    ('root.c', [
-        ('SimpleFilter', 'search', 'filter1')
+    ('root.txt', TEST_CONTENT_TXT, TEST_CONTENT_TXT, []),
+    ('root.c', TEST_CONTENT_C, SMUDGE_CONTENT_C_1, [
+        ('InsertLineFilter', 'after', 'filter1'),
     ]),
-    ('foo.c', [
+    ('foo.c', TEST_CONTENT_C, SMUDGE_CONTENT_C_2, [
         ('TestFilter', 'test', '1234')
     ]),
-    ('root.py', [
+    ('root.py', TEST_CONTENT_PY, SMUDGE_CONTENT_PY_1, [
         ('SimpleFilter', 'search', 'root')
     ]),
-    ('subdir/test.c', [
-        ('SimpleFilter', 'search', 'filter1'),
-        ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleFilter', 'search', 'filter1'),
-        ('InsertLineFilter', 'after', 'filter2')
+    ('subdir/test.c', TEST_CONTENT_C, SMUDGE_CONTENT_C_3, [
+        ('InsertLineFilter', 'after', 'filter1'),
+        ('SimpleFilter', 'search', 'filter3'),
+        ('InsertLineFilter', 'after', 'filter1'),
+        ('CommentOutFilter', 'after', 'filter2'),
     ]),
-    ('subdir/foo.c', [
-        ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleFilter', 'search', 'filter1'),
-        ('InsertLineFilter', 'after', 'filter2'),
+    ('subdir/foo.c', TEST_CONTENT_C, SMUDGE_CONTENT_C_4, [
+        ('SimpleFilter', 'search', 'filter3'),
+        ('InsertLineFilter', 'after', 'filter1'),
+        ('CommentOutFilter', 'after', 'filter2'),
         ('TestFilter', 'test', '1234')
     ]),
-    ('subdir/foo.txt', []),
-    ('subdir/notroot.py', [
-        ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleFilter', 'search', 'filter1'),
-        ('InsertLineFilter', 'after', 'filter2')
+    ('subdir/foo.txt', TEST_CONTENT_TXT, TEST_CONTENT_TXT, []),
+    ('subdir/notroot.py', TEST_CONTENT_PY, SMUDGE_CONTENT_PY_2, [
+        ('SimpleFilter', 'search', 'filter3'),
+        ('InsertLineFilter', 'after', 'filter1'),
+        ('CommentOutFilter', 'after', 'filter2'),
     ]),
-    ('subdir/special.c', [
-        ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleFilter', 'search', 'filter1'),
+    ('subdir/special.c', TEST_CONTENT_C, SMUDGE_CONTENT_C_5, [
+        ('SimpleFilter', 'search', 'filter3'),
+        ('InsertLineFilter', 'after', 'filter1'),
     ]),
-    ('subdir2/special.c', [
-        ('CommentOutFilter', 'match', 'filter3'),
-        ('SimpleFilter', 'search', 'filter1'),
+    ('subdir2/special.c', TEST_CONTENT_C, SMUDGE_CONTENT_C_5, [
+        ('SimpleFilter', 'search', 'filter3'),
+        ('InsertLineFilter', 'after', 'filter1'),
     ]),
 ]
 
 CONFIG_TOML = '''
 plugins = [
-    "plugin-test.py"
+    ".git/plugin-test.py"
 ]
 
 [filters.filter1]
-type = "simple"
-search = "filter1"
-replace = "qwer"
+type = "InsertLine"
+after = "filter1"
+insert = ['xfilt1_1', 'xfilt1_2']
 files = ["*.c", "!foo.c" ]
 
 [filters.filter2]
 filters = "filter3"
-type = "InsertLine"
-after = 'filter2'
-insert = [ "test1", "test2" ]
+type = "CommentOut"
+match = 'filter2'
 files = [ "subdir/*", "!*.txt" ]
 
 [filters.filter3]
 filters = [
-   { type = 'CommentOut', match = 'filter3' },
+   { type = 'simple', search = 'filter3', replace = 'xfilt3' },
    "filter1"
 ]
 
@@ -150,14 +275,16 @@ files = "/*.py"
 '''
 
 PLUGIN_TEST = r'''
+import sys
 class TestFilter(GitFilter):
     def smudge(self, content):
-        content.set_text('test smudge\n' + content.get_text)
+        content.set_text('test smudge\n' + content.get_text())
 
     def clean(self, content):
         text = content.get_text()
-        if text.startswith('test smudge\n'):
-            content.set_text(text[11:])
+        needclean = text.startswith('test smudge\n')
+        if needclean:
+            content.set_text(text[12:])
 '''
 
 class BasicTests(unittest.TestCase):
@@ -286,7 +413,7 @@ class ConfigTests(unittest.TestCase):
         self.config_path = self.gitdir / 'git-smudge.toml'
         self.config_path.write_text(CONFIG_TOML, encoding='ascii')
 
-        (self.tempdir / 'plugin-test.py').write_text(PLUGIN_TEST)
+        (self.gitdir / 'plugin-test.py').write_text(PLUGIN_TEST)
 
     def tearDown(self):
         shutil.rmtree(self.tempdir)
@@ -307,18 +434,18 @@ class ConfigTests(unittest.TestCase):
 
         filter_list = nf['filter1']
         self.assertEqual(len(filter_list), 1)
-        self.assertIsInstance(filter_list[0], filters.SimpleFilter)
+        self.assertIsInstance(filter_list[0], filters.InsertLineFilter)
 
         filter_list = nf['filter2']
         self.assertEqual(len(filter_list), 3)
-        self.assertIsInstance(filter_list[0], filters.CommentOutFilter)
-        self.assertIsInstance(filter_list[1], filters.SimpleFilter)
-        self.assertIsInstance(filter_list[2], filters.InsertLineFilter)
+        self.assertIsInstance(filter_list[0], filters.SimpleFilter)
+        self.assertIsInstance(filter_list[1], filters.InsertLineFilter)
+        self.assertIsInstance(filter_list[2], filters.CommentOutFilter)
 
         filter_list = nf['filter3']
         self.assertEqual(len(filter_list), 2)
-        self.assertIsInstance(filter_list[0], filters.CommentOutFilter)
-        self.assertIsInstance(filter_list[1], filters.SimpleFilter)
+        self.assertIsInstance(filter_list[0], filters.SimpleFilter)
+        self.assertIsInstance(filter_list[1], filters.InsertLineFilter)
 
         pats = filter_conf.patterns
         self.assertSetEqual(set(pat[:2] for pat in pats), {
@@ -326,10 +453,107 @@ class ConfigTests(unittest.TestCase):
             ('*', 'special.c'), ('', '*.py')
         })
 
-        for path, expect_filters in CONFIG_TEST_PATHS:
+        for path, clean_content, smudge_content, expect_filters in CONFIG_TEST_PATHS:
             with self.subTest(path=path):
                 filter_list = filter_conf.get_filters_for_path(path)
                 self.assertEqual([type(f).__name__ for f in filter_list], [f[0] for f in expect_filters])
+
+class IntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = Path(tempfile.mkdtemp(prefix='git_smudge_unittest'))
+        self.gitdir = self.tempdir / '.git'
+
+        # Make sure that running python -m git_smudge is actually testing the code where
+        # we are located.
+        self.env = dict(os.environ)
+        self.env['PYTHONPATH'] = str(Path(__file__).absolute().parent.parent)
+        #self.env['GIT_SMUDGE_DEBUG'] = '1'
+
+        # This will exit with 0 if importing git_smudge.tests imports this file
+        p = subprocess.run([
+            sys.executable, '-c',
+            'import sys;'
+            'from git_smudge import tests;'
+            'sys.exit(0 if tests.__file__ == sys.argv[1] else 1)',
+            __file__
+        ], env=self.env, cwd=self.tempdir, check=False)
+        if p.returncode != 0:
+            self.skipTest(
+                "Importing git_smudge.tests from temporary directory "
+                "imports a different module")
+
+        try:
+            self.run_git(['init'])
+        except (OSError, subprocess.CalledProcessError):
+            # If we can't run `git`, skip this test
+            self.skipTest("Cannot run `git`")
+
+        self.config_path = self.gitdir / 'git-smudge.toml'
+
+        (self.gitdir / 'plugin-test.py').write_text(PLUGIN_TEST)
+        for path, clean_content, smudge_content, expect_filters in CONFIG_TEST_PATHS:
+            fpath = self.tempdir / path
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            fpath.write_text(clean_content)
+
+        self.run_git(['add', '.'])
+        self.run_git(['commit', '-m', 'Initial commit'])
+
+    def tearDown(self):
+        shutil.rmtree(self.tempdir)
+
+    def run_smudge(self, args, **kw):
+        cmd = [sys.executable, '-m', 'git_smudge'] + args
+        return subprocess.run(
+            cmd, env=self.env, cwd=self.tempdir,
+            encoding='utf8',
+            stdout=subprocess.PIPE, **kw)
+
+    def run_git(self, args, **kw):
+        return config.run_git(args, cwd=self.tempdir, env=self.env)
+
+    def run_apply(self, cmd, expect_changed):
+        p = self.run_smudge([cmd], stderr=subprocess.PIPE)
+        self.assertRegex(p.stderr, f'{expect_changed} files changed')
+        self.assertNotRegex(p.stderr, 'text that does not restore properly')
+
+        p = self.run_git(['status', '--porcelain', '-uall'])
+        self.assertEqual(p.stdout, '', "git status should indicate no changed files")
+
+        p = self.run_git(['diff'])
+        self.assertEqual(p.stdout, '', "git diff should indicate no changed files")
+
+        for path, clean_content, smudge_content, expect_filters in CONFIG_TEST_PATHS:
+            with self.subTest(cmd=cmd, path=path):
+                fpath = self.tempdir / path
+                content = fpath.read_text(encoding='utf8')
+                if cmd == 'clean':
+                    self.assertEqual(
+                        content, clean_content,
+                        "content should match clean content")
+                else:
+                    self.assertEqual(
+                        content, smudge_content,
+                        "content should match smudged content")
+
+
+    def test_git(self):
+        p = self.run_smudge(['setup'])
+        self.assertRegex(p.stdout, 'set up for git-smudge')
+
+        self.config_path.write_text(CONFIG_TOML, encoding='ascii')
+
+        p = self.run_git(['status', '--porcelain', '-uall'])
+        self.assertEqual(p.stdout, '', "git status should indicate no changed files")
+
+        self.run_apply('apply', 8)
+
+        # Make sure that running `apply` again doesn't change files
+        self.run_apply('apply', 0)
+
+        self.run_apply('clean', 8)
+
+        self.run_apply('clean', 0)
 
 if __name__ == '__main__':
     git_smudge.__main__.setup_logging(False)
