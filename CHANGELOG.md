@@ -1,3 +1,10 @@
+[Version 0.0.11 (2022-11-14)](https://pypi.org/project/git_smudge/0.0.11/)
+=============================
+
+* Update documentation ([619c633](https://gitlab.com/ktpanda/git_smudge/-/commit/619c63374372d9ec483107b4809b55b53ebfdee5))
+* Add `git smudge diff` command ([cc162fd](https://gitlab.com/ktpanda/git_smudge/-/commit/cc162fde3baed858a80e5a9c8aabd692d8b3a1da))
+
+
 [Version 0.0.10 (2022-11-14)](https://pypi.org/project/git_smudge/0.0.10/)
 =============================
 

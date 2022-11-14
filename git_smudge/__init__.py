@@ -45,7 +45,7 @@ import argcomplete
 proc_log = logging.getLogger('git-process')
 filt_log = logging.getLogger('filters')
 
-VERSION = "0.0.10"
+VERSION = "0.0.11"
 
 MAX_PACKET_CONTENT_SIZE = 65516
 BOM = '\ufeff'
