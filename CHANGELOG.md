@@ -1,3 +1,10 @@
+[Version 0.0.10 (2022-11-14)](https://pypi.org/project/git_smudge/0.0.10/)
+=============================
+
+* Add [options] section to configuration ([b68f3ee](https://gitlab.com/ktpanda/git_smudge/-/commit/b68f3eec1618a3df82995e2164c72b8d8887b686))
+* Warn when inconsistent line endings are seen ([f240983](https://gitlab.com/ktpanda/git_smudge/-/commit/f240983c690b528f20ae42ee9c36a1fdd75fc55d))
+
+
 [Version 0.0.9 (2022-11-14)](https://pypi.org/project/git_smudge/0.0.9/)
 ============================
 
