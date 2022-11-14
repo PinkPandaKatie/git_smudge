@@ -319,6 +319,9 @@ class FileContent:
         check_content = new_content.copy()
         check_content.is_smudged = True
         filter.clean(check_content)
+        #filt_log.debug('orig:  %r', self.text_data)
+        #filt_log.debug('new:   %r', new_content.text_data)
+        #filt_log.debug('clean: %r', check_content.text_data)
         if check_content == self:
             self.set_from(new_content)
             self.changed |= new_content.changed
@@ -329,12 +332,20 @@ class FileContent:
                 self.path, filter)
 
     def smudge(self, filters):
+        # Reverse any idempotent filters
+        self.is_smudged = False
+
+        for filter in reversed(filters):
+            filter.clean(self)
+
         for filter in filters:
             self._smudge_check(filter)
 
         self.is_smudged = True
 
     def clean(self, filters):
+        self.is_smudged = True
+
         for filter in reversed(filters):
             filter.clean(self)
 
