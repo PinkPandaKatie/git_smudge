@@ -48,6 +48,9 @@ CONFIG_TEMPLATE = r'''
 ## Example configuration.
 ## See https://toml.io/en/v1.0.0 for TOML syntax
 
+[options]
+warn-inconsistent-line-endings = true
+
 ## List of plugins to load. The plugin can create one or more subclasses of `GitFilter`.
 ## Each class can be referenced by name, without `Filter` on the end.
 # plugins = [
@@ -160,13 +163,7 @@ class FilterConfig:
         self.patterns = []
 
     @classmethod
-    def load_toml(cls, tomlpath, worktree, gitdir):
-        try:
-            with tomlpath.open('rb') as fp:
-                root = tomllib.load(fp)
-        except FileNotFoundError:
-            root = {}
-
+    def from_toml(cls, tomlobj, worktree, gitdir):
         plugin_content = []
         patterns = CacheDict(lambda k: [[], []])
         filters = {}
@@ -177,7 +174,7 @@ class FilterConfig:
             'patterns': patterns
         }
 
-        for obj in root.get('plugins', ()):
+        for obj in tomlobj.get('plugins', ()):
             # support both `plugins = [ ... ]` and [[plugins]] path = ...
             if isinstance(obj, str):
                 obj = { 'path': obj }
@@ -198,12 +195,12 @@ class FilterConfig:
             plugin_content.append({'path': str(script_path), 'content': content.get_text().split('\n')})
 
         filter_rules = CacheDict(lambda k: [])
-        for rule in root.get('rule', ()):
+        for rule in tomlobj.get('rule', ()):
             files = item_or_list(rule.get('files', []))
             for filter in item_or_list(rule.get('filters', [])):
                 filter_rules[filter].extend(files)
 
-        for name, obj in root.get('filters', {}).items():
+        for name, obj in tomlobj.get('filters', {}).items():
             filter_list = []
             _build_filter_list(filter_list, obj)
             filters[name] = filter_list
@@ -321,8 +318,11 @@ class Config:
         self.git_dir = git_dir
         self.git_common_dir = git_common_dir or git_dir
 
-        self.working_config = None
+        self.config = {}
+        self.options = {}
+
         self.new_config = None
+        self.working_config = None
 
         if config_path is None:
             config_path = git_dir / f'git-smudge.toml'
@@ -364,8 +364,25 @@ class Config:
                 self.config_path)
 
     def load(self):
+        try:
+            with self.config_path.open('rb') as fp:
+                self.config = tomllib.load(fp)
+        except FileNotFoundError:
+            self.config = {}
+
+        self.options = self.config.get('options', {})
+        FileContent.warn_inconsistent_line_endings = self.options.get('warn-inconsistent-line-endings', True)
+
         self.working_config = FilterConfig.load_json(self.working_config_path)
         self.working_config.load()
+
+    def load_new(self, root=None):
+        if root is None:
+            root = self.config
+
+        self.new_config = FilterConfig.from_toml(
+            root, self.worktree, self.git_common_dir)
+        self.new_config.load()
 
     def save_json(self, root):
         new_root = {
@@ -378,17 +395,6 @@ class Config:
             'patterns': root.get('patterns', {})
         }
         save_json(self.working_config_path, new_root)
-
-    def load_new(self):
-        self.new_config = FilterConfig.load_toml(
-            self.config_path, self.worktree, self.git_common_dir)
-        self.new_config.load()
-
-    def load_blank(self):
-        self.new_config = FilterConfig({})
-        self.new_config.load()
-
-
 
     def apply(self, update_files=True):
         if not self.new_config:
@@ -450,6 +456,8 @@ class Config:
 
             # Save the new config.
             self.save_json(self.new_config.root)
+
+            self.working_config = self.new_config
 
             # Now we're ready to commit all the files. There's no going back now.
             to_replace = written_files

@@ -422,6 +422,7 @@ class ConfigTests(unittest.TestCase):
         cfg = config.Config(self.tempdir, self.gitdir)
         self.assertEqual(self.config_path, cfg.config_path)
 
+        cfg.load()
         cfg.load_new()
         filter_conf = cfg.new_config
 

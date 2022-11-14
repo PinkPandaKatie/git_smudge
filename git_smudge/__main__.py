@@ -71,7 +71,7 @@ def cmd_apply(parser, args):
          help='Undo any changes made to files, as if an empty configuration were applied')
 def cmd_clean(parser, args):
     cfg = load_config()
-    cfg.load_blank()
+    cfg.load_new({})
     cfg.apply()
 
 @command('comment-styles',

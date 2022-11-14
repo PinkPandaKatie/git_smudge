@@ -191,6 +191,8 @@ class FileContent:
     '''Represents the contents of a file being processed. Contains information on how to
     re-encode the contents back to binary.'''
 
+    warn_inconsistent_line_endings = True
+
     def __init__(self, path, data, is_smudged=False):
         self.path = path
         self.text_data = None
@@ -267,7 +269,7 @@ class FileContent:
         if is_dos:
             text = text.replace('\r\n', '\n')
 
-        if len(line_endings) > 1:
+        if len(line_endings) > 1 and self.warn_inconsistent_line_endings:
             filt_log.warning('%s has inconsistent line endings!', self.path)
 
         self._encoding = fmt, errors, has_bom, is_dos
