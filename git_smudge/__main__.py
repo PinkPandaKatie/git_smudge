@@ -105,6 +105,14 @@ def cmd_edit(parser, args):
     else:
         print('Run `git smudge apply` to apply the new configuration', file=sys.stderr)
 
+@command('diff', help='Show what changes have been applied to files')
+@arg('-p', '--preview', action='store_true',
+     help="Show what changes would be applied with new configuration")
+@arg('diffargs', nargs='*', help="Extra arguments to `git diff` (use '--' to pass options)")
+def cmd_diff(parser, args):
+    cfg = load_config()
+    cfg.diff(args.preview, args.diffargs)
+
 def _getenv_path(var):
     if value := os.getenv(var):
         return Path(value)

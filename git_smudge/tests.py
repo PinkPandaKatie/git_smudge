@@ -547,7 +547,16 @@ class IntegrationTests(unittest.TestCase):
         p = self.run_git(['status', '--porcelain', '-uall'])
         self.assertEqual(p.stdout, '', "git status should indicate no changed files")
 
+        p = self.run_smudge(['diff'])
+        self.assertEqual(p.stdout, '', "git smudge diff should show no differences")
+
+        p = self.run_smudge(['diff', '--preview'])
+        self.assertNotEqual(p.stdout, '', "git smudge diff --preview should show differences")
+
         self.run_apply('apply', 8)
+
+        p = self.run_smudge(['diff'])
+        self.assertNotEqual(p.stdout, '', "git smudge diff should show differences")
 
         # Make sure that running `apply` again doesn't change files
         self.run_apply('apply', 0)

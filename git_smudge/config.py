@@ -396,14 +396,7 @@ class Config:
         }
         save_json(self.working_config_path, new_root)
 
-    def apply(self, update_files=True):
-        if not self.new_config:
-            self.load_new()
-
-        if not update_files:
-            self.save_json(self.new_config.root)
-            return
-
+    def walk_files(self, old_config, new_config):
         # Get a list of all files tracked in the repository. `git ls-files -z` will spit
         # out a NUL-separated list.
         repo_files = run_git(['ls-files', '--stage', '-z']).stdout.split('\0')
@@ -413,46 +406,64 @@ class Config:
         if repo_files[-1] == '':
             repo_files.pop()
 
+        for entry in repo_files:
+            path = entry.split('\t', 1)[-1]
+
+            # Run the file through the `clean` method of the old filters, then the
+            # `smudge` method of the new filters.
+            old_filters = old_config.get_filters_for_path(path)
+            new_filters = new_config.get_filters_for_path(path)
+            if old_filters or new_filters:
+                fpath = self.worktree / path
+
+                orig_data = fpath.read_bytes()
+                content = FileContent(fpath, orig_data, True)
+                orig_content = content.copy()
+
+                content.clean(old_filters)
+                clean_content = content.copy()
+                content.is_smudged = False
+                content.smudge(new_filters)
+
+                yield fpath, path, entry, orig_content, clean_content, content
+
+    def apply(self, update_files=True):
+        if not self.new_config:
+            self.load_new()
+
+        if not update_files:
+            self.save_json(self.new_config.root)
+            return
+
         update_index_data = []
 
         change_count = 0
         written_files = []
         try:
-            for entry in repo_files:
-                path = entry.split('\t', 1)[-1]
+            itr = self.walk_files(self.working_config, self.new_config)
+            for fpath, path, entry, orig_content, clean_content, new_content in itr:
+                if not new_content.changed:
+                    continue
 
-                # Run the file through the `clean` method of the old filters, then the
-                # `smudge` method of the new filters.
-                old_filters = self.working_config.get_filters_for_path(path)
-                new_filters = self.new_config.get_filters_for_path(path)
-                if old_filters or new_filters:
-                    fpath = self.worktree / path
+                new_data = new_content.get_binary()
+                if new_data == orig_content.get_binary():
+                    continue
 
-                    prev_data = fpath.read_bytes()
-                    content = FileContent(fpath, prev_data, True)
+                change_count += 1
+                log.info('apply: Content of %s has changed', path)
+                update_index_data.append(entry + '\0')
+                tf = tempfile.NamedTemporaryFile(
+                    dir=str(fpath.parent), prefix=fpath.name,
+                    suffix='.smudge-apply-temp', delete=False, mode='wb')
+                written_files.append((fpath, tf.name))
+                with tf:
+                    tf.write(new_data)
 
-                    content.clean(old_filters)
-                    content.is_smudged = False
-                    content.smudge(new_filters)
-
-                    if content.changed:
-                        new_data = content.get_binary()
-                        if new_data != prev_data:
-                            change_count += 1
-                            log.info('apply: Content of %s has changed', path)
-                            update_index_data.append(entry + '\0')
-                            tf = tempfile.NamedTemporaryFile(
-                                dir=str(fpath.parent), prefix=fpath.name,
-                                suffix='.smudge-apply-temp', delete=False, mode='wb')
-                            written_files.append((fpath, tf.name))
-                            with tf:
-                                tf.write(new_data)
-
-                            try:
-                                os.chmod(tf.name, fpath.stat().st_mode)
-                            except OSError as e:
-                                # Don't get too worked up about a chmod failure
-                                log.debug('Failed to chmod %s: %s', tf.name, e)
+                try:
+                    os.chmod(tf.name, fpath.stat().st_mode)
+                except OSError as e:
+                    # Don't get too worked up about a chmod failure
+                    log.debug('Failed to chmod %s: %s', tf.name, e)
 
             # Save the new config.
             self.save_json(self.new_config.root)
@@ -489,6 +500,34 @@ class Config:
                     pass
                 except OSError as e:
                     log.warn('Failed to remove temporary path %s: %s', temppath, e)
+
+    def diff(self, preview=False, extra_diff_args=()):
+        if preview:
+            if not self.new_config:
+                self.load_new()
+            new_config = self.new_config
+        else:
+            new_config = self.working_config
+
+        with tempfile.TemporaryDirectory(prefix='git_smudge_diff_') as td:
+            td = Path(td)
+            dir_a = td / 'a'
+            dir_b = td / 'b'
+            dir_a.mkdir()
+            dir_b.mkdir()
+
+            itr = self.walk_files(self.working_config, new_config)
+            for fpath, path, entry, orig_content, clean_content, new_content in itr:
+                if clean_content != new_content:
+                    for dir, content in [(dir_a, clean_content), (dir_b, new_content)]:
+                        npath = dir / path
+                        npath.parent.mkdir(parents=True, exist_ok=True)
+                        npath.write_bytes(content.get_binary())
+
+            diff_args = ['git', 'diff', '--no-index', '--no-prefix']
+            diff_args.extend(extra_diff_args)
+            diff_args.extend(['--', 'a', 'b'])
+            subprocess.run(diff_args, cwd=td)
 
     def setup(self):
         '''Prepare a git repository. Set up `git config` to define our filter, add an
