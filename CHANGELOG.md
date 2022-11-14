@@ -1,3 +1,10 @@
+[Version 0.0.8 (2022-11-13)](https://pypi.org/project/git_smudge/0.0.8/)
+============================
+
+* Add auto-installation of bash completion scripts ([1fa8b20](https://gitlab.com/ktpanda/git_smudge/-/commit/1fa8b20174a75710f77311e89859403d422cfc38))
+* Fix bug with clean and apply not using new checked methods ([8e5c39a](https://gitlab.com/ktpanda/git_smudge/-/commit/8e5c39a198d2eeab9641e205fde3fa9034116a5d))
+
+
 [Version 0.0.7 (2022-11-13)](https://pypi.org/project/git_smudge/0.0.7/)
 ============================
 
