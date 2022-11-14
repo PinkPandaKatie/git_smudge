@@ -80,6 +80,12 @@ will try to undo any changes and get back to the previous working state.</p>
 <p>If you want to undo all changes, as if a blank configuration were applied, run:</p>
 <pre><code>$ git smudge clean
 </code></pre>
+<p>To see what changes have been applied to files, run:</p>
+<pre><code>$ git smudge diff
+</code></pre>
+<p>If you change the configuration and you want to preview what changes will be applied, run:</p>
+<pre><code>$ git smudge diff --preview
+</code></pre>
 <h2>Plugins</h2>
 <p><code>git smudge</code> supports defining custom filters by specifying a path to a Python
 script. This script should subclass <code>GitFilter</code> (which is pre-defined when executing the

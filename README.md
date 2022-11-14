@@ -60,6 +60,19 @@ If you want to undo all changes, as if a blank configuration were applied, run:
 $ git smudge clean
 ```
 
+To see what changes have been applied to files, run:
+
+```
+$ git smudge diff
+```
+
+If you change the configuration and you want to preview what changes will be applied, run:
+
+```
+$ git smudge diff --preview
+```
+
+
 ## Plugins
 
 `git smudge` supports defining custom filters by specifying a path to a Python
