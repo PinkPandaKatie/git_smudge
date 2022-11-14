@@ -310,7 +310,7 @@ class FileContent:
     def _smudge_check(self, filter):
         '''Run `smudge`, checking that `clean` properly restores the content'''
         if not filter.config.get('smudge_check_clean', True):
-            filter.smudge(content)
+            filter.smudge(self)
             return
 
         new_content = self.copy()

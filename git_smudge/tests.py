@@ -320,8 +320,8 @@ class ConfigTests(unittest.TestCase):
         self.assertIsInstance(filter_list[0], filters.CommentOutFilter)
         self.assertIsInstance(filter_list[1], filters.SimpleFilter)
 
-        pats = filter_conf.rule_patterns
-        self.assertSetEqual(set(pats), {
+        pats = filter_conf.patterns
+        self.assertSetEqual(set(pat[:2] for pat in pats), {
             ('*', '*.c'), ('*', 'foo.c'), ('subdir', '*'), ('*', '*.txt'),
             ('*', 'special.c'), ('', '*.py')
         })

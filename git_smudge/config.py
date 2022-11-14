@@ -102,21 +102,49 @@ class CacheDict(dict):
         r = self[key] = self.factory(key)
         return r
 
-def run_git(cmd, check=True):
+def run_git(cmd, check=True, **kw):
     return subprocess.run(
         ['git'] + cmd, stdout=subprocess.PIPE, check=check,
-        encoding='utf8', errors='surrogateescape')
+        encoding='utf8', errors='surrogateescape', **kw)
 
 def git_path(relpath) -> Path:
     '''Return a `Path` object pointing to a file within the .git directory'''
     return Path(run_git(['rev-parse', '--git-path', relpath]).stdout.rstrip('\n'))
 
-def _filter_list_json(lst):
-    rtn = [(filt if isinstance(filt, str) else filt.config) for filt in lst]
-    return rtn[0] if len(rtn) == 1 else rtn
-
 def item_or_list(val):
     return val if isinstance(val, list) else [val]
+
+def _build_filter_list(filter_list, obj):
+    if isinstance(obj, dict):
+        sub_filters = obj.get('filters')
+        if sub_filters:
+            _build_filter_list(filter_list, sub_filters)
+
+        if obj.get('type'):
+            filter_list.append(obj)
+
+    elif isinstance(obj, list):
+        for part in obj:
+            _build_filter_list(filter_list, part)
+
+    elif isinstance(obj, str):
+        filter_list.append(obj)
+    else:
+        raise TypeError(f'Invalid value in filter list: {obj!r}')
+
+def _resolve_references(named_filters, input_list, output_list):
+    for val in input_list:
+        if isinstance(val, str):
+            sub_list = named_filters[val]
+            if sub_list is None:
+                raise ValueError(f'Reference loop detected in filters: {val}')
+
+            # Temporarily remove the referenced list to detect loops
+            named_filters[val] = None
+            _resolve_references(named_filters, sub_list, output_list)
+            named_filters[val] = sub_list
+        else:
+            output_list.append(val)
 
 class Pattern:
     def __init__(self, pat):
@@ -129,7 +157,7 @@ class FilterConfig:
         self.root = root
         self.filter_classes = {}
         self.named_filters = {}
-        self.rule_patterns = {}
+        self.patterns = []
 
     @classmethod
     def load_toml(cls, tomlpath, worktree, gitdir):
@@ -140,10 +168,13 @@ class FilterConfig:
             root = {}
 
         plugin_content = []
+        patterns = CacheDict(lambda k: [[], []])
+        filters = {}
+
         new_root = {
             'plugins': plugin_content,
-            'filters': root.get('filters', {}),
-            'rule': root.get('rule', [])
+            'filters': filters,
+            'patterns': patterns
         }
 
         for obj in root.get('plugins', ()):
@@ -165,6 +196,44 @@ class FilterConfig:
             log.debug('Loading plugin %s', script_path)
             content = FileContent(script_path, script_path.read_bytes())
             plugin_content.append({'path': str(script_path), 'content': content.get_text().split('\n')})
+
+        filter_rules = CacheDict(lambda k: [])
+        for rule in root.get('rule', ()):
+            files = item_or_list(rule.get('files', []))
+            for filter in item_or_list(rule.get('filters', [])):
+                filter_rules[filter].extend(files)
+
+        for name, obj in root.get('filters', {}).items():
+            filter_list = []
+            _build_filter_list(filter_list, obj)
+            filters[name] = filter_list
+
+
+            files = item_or_list(obj.get('files', []))
+            files.extend(filter_rules[name])
+
+            for pattern in files:
+                if exclude := pattern.startswith('!'):
+                    pattern = pattern[1:]
+
+                # If there is no '/' in the rule, then it applies to the filename only
+                dirpart, sep, filepart = pattern.rpartition('/')
+                if sep:
+                    dirpart = dirpart.lstrip('/')
+                else:
+                    dirpart = '*'
+
+                key = dirpart + '/' + filepart
+                if exclude:
+                    patterns[key][1].append(name)
+                else:
+                    patterns[key][0].append(name)
+
+        for name, obj in filters.items():
+            filters[name] = None
+            output_list = []
+            _resolve_references(filters, obj, output_list)
+            filters[name] = output_list
 
         return cls(new_root)
 
@@ -198,37 +267,20 @@ class FilterConfig:
             except Exception as ex:
                 raise ValueError(f'Failed to load plugin {obj["path"]} (see attached exception)') from ex
 
-        filter_rules = CacheDict(lambda k: [])
-        for rule in self.root.get('rule', ()):
-            files = item_or_list(rule.get('files', []))
-            for filter in item_or_list(rule.get('filters', [])):
-                filter_rules[filter].extend(files)
+        self.named_filters = filters = {}
+        for name, filter_list in self.root.get('filters', {}).items():
+            filters[name] = new_filter_list = []
+            for obj in filter_list:
+                filter_type = obj['type']
+                cls = self.filter_classes[filter_type.lower()]
+                filter = cls(obj)
+                filter.update_config()
+                new_filter_list.append(filter)
 
-        patterns = self.rule_patterns = CacheDict(Pattern)
-        filters = self.named_filters = {}
-        for name, obj in self.root.get('filters', {}).items():
-            filters[name] = self.build_filter_list(obj)
-
-            files = item_or_list(obj.get('files', []))
-            files.extend(filter_rules[name])
-            for pattern in files:
-                if exclude := pattern.startswith('!'):
-                    pattern = pattern[1:]
-
-                # If there is no '/' in the rule, then it applies to the filename only
-                dirpart, sep, filepart = pattern.rpartition('/')
-                if sep:
-                    dirpart = dirpart.lstrip('/')
-                else:
-                    dirpart = '*'
-
-                if exclude:
-                    patterns[dirpart, filepart].exclude_rules.append(name)
-                else:
-                    patterns[dirpart, filepart].include_rules.append(name)
-
-        for name, filter_list in filters.items():
-            self._resolve_references(filter_list)
+        patterns = self.patterns = []
+        for key, (include, exclude) in self.root.get('patterns', {}).items():
+            dirpart, _, filepart = key.rpartition('/')
+            patterns.append((dirpart, filepart, include, exclude))
 
     def add_filter_class(self, cls):
         name = cls.__name__
@@ -238,79 +290,30 @@ class FilterConfig:
         self.filter_classes[name.lower()] = cls
 
     def get_filters_for_path(self, path):
-        # Make sure path starts with exactly one slash
         dirpart, _, filepart = path.rpartition('/')
 
-        include_rules = set()
-        exclude_rules = set()
-        for pat in self.rule_patterns.values():
-            if (fnmatch.fnmatch(dirpart, pat.dir_pattern) and
-                fnmatch.fnmatch(filepart, pat.file_pattern)):
-                log.debug('%s: matches %s/%s', path, pat.dir_pattern, pat.file_pattern)
-                include_rules.update(pat.include_rules)
-                exclude_rules.update(pat.exclude_rules)
+        include_filters = set()
+        exclude_filters = set()
+        for dir_pattern, file_pattern, include, exclude in self.patterns:
+            if (fnmatch.fnmatch(dirpart, dir_pattern) and
+                fnmatch.fnmatch(filepart, file_pattern)):
 
-        include_rules -= exclude_rules
-        if not include_rules:
+                log.debug('%s: matches %s/%s', path, dir_pattern, file_pattern)
+                include_filters.update(include)
+                exclude_filters.update(exclude)
+
+        include_filters -= exclude_filters
+        if not include_filters:
             log.debug('%s: no filters matched', path)
             return []
 
         rtnlist = []
         for name, filter_list in self.named_filters.items():
-            if name in include_rules:
+            if name in include_filters:
                 rtnlist.extend(filter_list)
 
         log.debug('Filters for %s: %r', path, rtnlist)
         return rtnlist
-
-    def _resolve_references(self, filter_list):
-        while True:
-            next_filters = []
-            have_references = False
-            for filt in filter_list:
-                if isinstance(filt, str):
-                    next_filters.extend(self.named_filters[filt])
-                    have_references = True
-                else:
-                    next_filters.append(filt)
-
-                if len(next_filters) > MAX_FILTER_LIST:
-                    raise ValueError(f'Too many filters in list ({len(next_filters)})')
-
-            if not have_references:
-                return
-
-            filter_list[:] = next_filters
-
-    def build_filter(self, obj):
-        type = obj['type']
-        cls = self.filter_classes[type.lower()]
-        filter = cls(obj)
-        filter.update_config()
-        return filter
-
-    def _build_filter_list(self, filter_list, obj):
-        if isinstance(obj, dict):
-            sub_filters = obj.get('filters')
-            if sub_filters:
-                self._build_filter_list(filter_list, sub_filters)
-
-            if obj.get('type'):
-                filter_list.append(self.build_filter(obj))
-
-        elif isinstance(obj, list):
-            for part in obj:
-                self._build_filter_list(filter_list, part)
-
-        elif isinstance(obj, str):
-            filter_list.append(obj)
-        else:
-            raise TypeError(f'Invalid value in filter list: {obj!r}')
-
-    def build_filter_list(self, obj):
-        filter_list = []
-        self._build_filter_list(filter_list, obj)
-        return filter_list
 
 class Config:
     def __init__(self, worktree, git_dir, git_common_dir=None, config_path=None):
@@ -372,7 +375,7 @@ class Config:
             ],
             'plugins': root.get('plugins', []),
             'filters': root.get('filters', {}),
-            'rule': root.get('rule', [])
+            'patterns': root.get('patterns', {})
         }
         save_json(self.working_config_path, new_root)
 
