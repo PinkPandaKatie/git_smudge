@@ -1,3 +1,15 @@
+[Version 0.0.9 (2022-11-14)](https://pypi.org/project/git_smudge/0.0.9/)
+============================
+
+* Add integration test which creates actual repository ([ece41c7](https://gitlab.com/ktpanda/git_smudge/-/commit/ece41c723be9a7c8fa76fdadf82fe1c4f633e326))
+* Add filter name and index to marker text ([7141f06](https://gitlab.com/ktpanda/git_smudge/-/commit/7141f06ff679d2d57d3743e5b8e85c64620202cb))
+* Do more preprocessing when loading TOML config ([8e3dabd](https://gitlab.com/ktpanda/git_smudge/-/commit/8e3dabd2eea62f94155cc07b49834151a12f0b0e))
+* Run `git update-index` on changed files after running `git smudge clean` or `git smudge apply` ([0ab492c](https://gitlab.com/ktpanda/git_smudge/-/commit/0ab492c91bab730f11f9f1c9c9e3c3beda2983d6))
+* Don't warn of changed config unless config file is at least 2 seconds newer than the working config ([ec13858](https://gitlab.com/ktpanda/git_smudge/-/commit/ec13858b0e0c5c04c46a9369d6cd1d5d8d207b8d))
+  * This mitigates the issue where it would warn right after doing `git smudge setup`
+* Restore behavior of running `clean` on idempotent filters ([308a06a](https://gitlab.com/ktpanda/git_smudge/-/commit/308a06a4132ee7c183cf5740e4ee80caac8f0a2c))
+
+
 [Version 0.0.8 (2022-11-13)](https://pypi.org/project/git_smudge/0.0.8/)
 ============================
 
