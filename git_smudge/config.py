@@ -397,17 +397,21 @@ class Config:
 
         # Get a list of all files tracked in the repository. `git ls-files -z` will spit
         # out a NUL-separated list.
-        repo_files = run_git(['ls-files', '-z']).stdout.split('\0')
+        repo_files = run_git(['ls-files', '--stage', '-z']).stdout.split('\0')
 
         # If there are no files, or there was a terminating NUL, there will be a blank
         # item at the end
         if repo_files[-1] == '':
             repo_files.pop()
 
+        update_index_data = []
+
         change_count = 0
         written_files = []
         try:
-            for path in repo_files:
+            for entry in repo_files:
+                path = entry.split('\t', 1)[-1]
+
                 # Run the file through the `clean` method of the old filters, then the
                 # `smudge` method of the new filters.
                 old_filters = self.working_config.get_filters_for_path(path)
@@ -427,6 +431,7 @@ class Config:
                         if new_data != prev_data:
                             change_count += 1
                             log.info('apply: Content of %s has changed', path)
+                            update_index_data.append(entry + '\0')
                             tf = tempfile.NamedTemporaryFile(
                                 dir=str(fpath.parent), prefix=fpath.name,
                                 suffix='.smudge-apply-temp', delete=False, mode='wb')
@@ -456,6 +461,11 @@ class Config:
                 except OSError as e:
                     log.error('Could not apply new content to %s: %s', path, e)
                     log.error('Keeping temporary file %s.', temppath)
+
+            # Have git stat() all the files we've changed so it doesn't automatically
+            # assume they have been "modified" just because th
+            if update_index_data:
+                run_git(['update-index', '-z', '--index-info'], input=''.join(update_index_data))
 
             log.info('git-smudge configuration updated for %s, %d files changed',
                      self.worktree, change_count)
