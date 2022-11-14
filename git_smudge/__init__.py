@@ -262,9 +262,13 @@ class FileContent:
         if has_bom:
             text = text[1:]
 
-        is_dos = '\r\n' in text
+        line_endings = set(re.findall(r'\r?\n', text))
+        is_dos = line_endings == {'\r\n'}
         if is_dos:
             text = text.replace('\r\n', '\n')
+
+        if len(line_endings) > 1:
+            filt_log.warning('%s has inconsistent line endings!', self.path)
 
         self._encoding = fmt, errors, has_bom, is_dos
 
