@@ -347,7 +347,7 @@ class Config:
 
         try:
             config_mtime = self.config_path.stat().st_mtime
-            if config_mtime > wt_mtime:
+            if (config_mtime - wt_mtime) > 2:
                 return True
         except FileNotFoundError:
             pass
@@ -477,6 +477,9 @@ class Config:
             print(f'Created template configuration in {self.config_path.absolute()}')
         else:
             print(f'Configuration {self.config_path.absolute()} already exists')
+
+        if not self.working_config_path.exists():
+            self.save_json({})
 
         exe_esc = sys.executable.replace("'", r"'\''")
         cmd = f"'{exe_esc}' -m git_smudge.runfilter"
