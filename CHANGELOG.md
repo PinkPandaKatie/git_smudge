@@ -1,3 +1,9 @@
+[Version 0.0.14 (2022-11-15)](https://pypi.org/project/git_smudge/0.0.14/)
+=============================
+
+* Add `--current` option to `git smudge diff` ([2f5f335](https://gitlab.com/ktpanda/git_smudge/-/commit/2f5f33535d7a9dbfb4f2ecc48552a63432a4e508))
+
+
 [Version 0.0.13 (2022-11-15)](https://pypi.org/project/git_smudge/0.0.13/)
 =============================
 
