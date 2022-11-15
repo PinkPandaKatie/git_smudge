@@ -1,3 +1,9 @@
+[Version 0.0.12 (2022-11-15)](https://pypi.org/project/git_smudge/0.0.12/)
+=============================
+
+* Add a bunch of comment styles ([5f00805](https://gitlab.com/ktpanda/git_smudge/-/commit/5f00805af45af6d204d267ee27255a4cf78bb019))
+
+
 [Version 0.0.11 (2022-11-14)](https://pypi.org/project/git_smudge/0.0.11/)
 =============================
 
