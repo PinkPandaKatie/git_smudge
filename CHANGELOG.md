@@ -1,3 +1,9 @@
+[Version 0.0.13 (2022-11-15)](https://pypi.org/project/git_smudge/0.0.13/)
+=============================
+
+* Add 'before' option to InsertLineFilter ([7da88db](https://gitlab.com/ktpanda/git_smudge/-/commit/7da88dbcc205610876c79d17734b05f80813fa4f))
+
+
 [Version 0.0.12 (2022-11-15)](https://pypi.org/project/git_smudge/0.0.12/)
 =============================
 
