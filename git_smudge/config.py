@@ -501,7 +501,7 @@ class Config:
                 except OSError as e:
                     log.warn('Failed to remove temporary path %s: %s', temppath, e)
 
-    def diff(self, preview=False, extra_diff_args=()):
+    def diff(self, preview=False, current=False, extra_diff_args=()):
         if preview:
             if not self.new_config:
                 self.load_new()
@@ -518,8 +518,9 @@ class Config:
 
             itr = self.walk_files(self.working_config, new_config)
             for fpath, path, entry, orig_content, clean_content, new_content in itr:
-                if clean_content != new_content:
-                    for dir, content in [(dir_a, clean_content), (dir_b, new_content)]:
+                source_content = orig_content if current else clean_content
+                if source_content != new_content:
+                    for dir, content in [(dir_a, source_content), (dir_b, new_content)]:
                         npath = dir / path
                         npath.parent.mkdir(parents=True, exist_ok=True)
                         npath.write_bytes(content.get_binary())
