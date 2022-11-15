@@ -70,6 +70,7 @@ COMMENT_PASCAL = '(* ', ' *)'
 COMMENT_HASKELL = '{- ', ' -}'
 COMMENT_LUA = '--[=[ ', ' ]=]'
 COMMENT_JINJA = '{# ', ' #}'
+COMMENT_MUSTACHE = '{{!  ', ' }}'
 
 EXT_MAP = {}
 LANG_MAP = {}
@@ -92,8 +93,16 @@ LANG_MAP = {
     # C-like
     'C':          (COMMENT_DSLASH, COMMENT_C,       'c h'),
     'C++':        (COMMENT_DSLASH, COMMENT_C,       'cpp hpp c++ h++ cc hh'),
-    'Rust':       (COMMENT_DSLASH, None,            'rs rlib'),
+    'C#':         (COMMENT_DSLASH, COMMENT_C,       'cs'),
+    'D':          (COMMENT_DSLASH, COMMENT_C,       'd'),
+    'F#':         (COMMENT_DSLASH, None,            'fs fsi fsx fsscript'),
+    'Go':         (COMMENT_DSLASH, COMMENT_C,       'go'),
+    'Kotlin':     (COMMENT_DSLASH, COMMENT_C,       'kt kts ktm'),
+    'ObjC':       (COMMENT_DSLASH, COMMENT_C,       'm mm'),
+    'Rust':       (COMMENT_DSLASH, COMMENT_C,       'rs rlib'),
+    'Scala':      (COMMENT_DSLASH, COMMENT_C,       'sc scala'),
     'CSS':        (None,           COMMENT_C,       'css'),
+    'SASS':       (COMMENT_DSLASH, COMMENT_C,       'sass scss'),
     'Java':       (COMMENT_DSLASH, COMMENT_C,       'java'),
     'Javascript': (COMMENT_DSLASH, COMMENT_C,       'js ts'),
     'Swift':      (COMMENT_DSLASH, COMMENT_C,       'swift'),
@@ -105,9 +114,13 @@ LANG_MAP = {
     'SGML':       (None,           COMMENT_SGML,    'html xml sgml'),
 
     # ';'
-    'Lisp':       (COMMENT_SEMI,   None,            'el scm'),
+    'Lisp':       (COMMENT_SEMI,   None,            'el scm lisp lsp l cl fasl'),
+    'Scheme':     (COMMENT_SEMI,   None,            'scm ss'),
+    'Clojure':    (COMMENT_SEMI,   None,            'clj cljs cljc edn'),
+    'Rebol':      (COMMENT_SEMI,   None,            'r reb'),
+    'Red':        (COMMENT_SEMI,   None,            'red reds'),
     'Assembler':  (COMMENT_SEMI,   None,            'asm s'),
-    'Autohotkey': (COMMENT_SEMI,   None,            'ahk'),
+    'Autohotkey': (COMMENT_SEMI,   COMMENT_C,       'ahk'),
 
     # '--'
     # Some SQL variants support /* */, but not all
@@ -123,9 +136,12 @@ LANG_MAP = {
     'TeX':        (COMMENT_PCT,    None,            'tex'),
     'Postscript': (COMMENT_PCT,    None,            'ps'),
 
-     # Weirdos
+    # Templating systems
     'Jinja':      (None,           COMMENT_JINJA,   'jinja'),
     'Slime':      (COMMENT_SLASH,  None,            'slime'),
+    'Mustache':   (None,           COMMENT_MUSTACHE,'mustache'),
+
+    # Weirdos
     'Fortran 90': (COMMENT_EXCL,   None,            'f for f90'),
     'Pascal':     (None,           COMMENT_PASCAL,  'pas'),
     'Batch':      (COMMENT_REM,    None,            'bat'),
