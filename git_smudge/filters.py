@@ -64,8 +64,9 @@ class InsertLineFilter(GitFilter):
     a regular expression, which should match some text in the file. `lines` will be
     inserted'''
 
-    def _set_from_config(self, /, after, insert, marker_text='SMUDGE InsertLineFilter',
-                        comment_style='auto', block=None, **kw):
+    def _set_from_config(self, /, insert, after=None, before=None,
+                         marker_text='SMUDGE InsertLineFilter', comment_style='auto',
+                         block=None, **kw):
 
         super()._set_from_config(**kw)
 
@@ -81,35 +82,53 @@ class InsertLineFilter(GitFilter):
         self.marker_text = f'{marker_text}.{self.name}[{self.index}]'
         self.marker_esc = re.escape(self.marker_text)
 
-        if isinstance(after, str):
-            after = re.compile(after)
+        match = after or before
+        if not match:
+            raise ValueError("Must specify 'after' or 'before'")
 
-        self.insert_after = after
+        if after and before:
+            raise ValueError("Both 'after' and 'before' specified")
+
+        if isinstance(match, str):
+            match = re.compile(match)
+
+        self.after = bool(after)
+        if after:
+            self.rm_pfx = r'(?s)\n[\ \t]*'
+            self.rm_sfx = r'((?=\n)|$)'
+        else:
+            self.rm_pfx = r'(?s)((?<=\n)|^)[\ \t]*'
+            self.rm_sfx = r'\n'
+        self.insert_match = match
 
     def clean(self, content):
         comment_b, comment_e = map(re.escape, get_comment_style(self.comment_style, content.path))
         if self.block:
             remove_rx = (
-                r'(?s)\n[\ \t]*'
+                f'{self.rm_pfx}'
                 f'{comment_b}BEGIN {self.marker_esc}{comment_e}'
                 r'.*?'
                 f'{comment_b}END {self.marker_esc}{comment_e}'
-                r'((?=\n)|$)')
+                f'{self.rm_sfx}')
         else:
-            remove_rx = fr'(?s)\n[^\n]*{comment_b}LINE {self.marker_esc}{comment_e}((?=\n)|$)'
+            remove_rx = fr'(?s){self.rm_pfx}[^\n]*{comment_b}LINE {self.marker_esc}{comment_e}{self.rm_sfx}'
         content.set_text(re.sub(remove_rx, '', content.get_text()))
 
     def smudge(self, content):
         text = content.get_text()
-        m = self.insert_after.search(text)
+        m = self.insert_match.search(text)
         if not m:
+            log.debug(f'return early')
             return
 
         comment_b, comment_e = get_comment_style(self.comment_style, content.path)
 
-        # Find the end of the line where insert_after matched.
-        insert_point = line_end(text, m.end())
         prev_line_begin = line_begin(text, m.start())
+        if self.after:
+            # Find the end of the line where insert_match matched.
+            insert_point = line_end(text, m.end())
+        else:
+            insert_point = prev_line_begin
 
         pre_text = text[:insert_point]
         post_text = text[insert_point:]
@@ -118,14 +137,22 @@ class InsertLineFilter(GitFilter):
         indent = RX_SPACE.match(text, prev_line_begin).group(0)
 
         new_text = [pre_text]
+        if self.after:
+            new_text.append('\n')
+
         if self.block:
-            new_text.append(f'\n{indent}{comment_b}BEGIN {self.marker_text}{comment_e}')
+            new_text.append(f'{indent}{comment_b}BEGIN {self.marker_text}{comment_e}\n')
             for line in self.lines:
-                new_text.append(f'\n{indent}{line}')
-            new_text.append(f'\n{indent}{comment_b}END {self.marker_text}{comment_e}')
+                new_text.append(f'{indent}{line}\n')
+            new_text.append(f'{indent}{comment_b}END {self.marker_text}{comment_e}')
+            if not self.after:
+                new_text.append('\n')
         else:
             for line in self.lines:
-                new_text.append(f'\n{indent}{line} {comment_b}LINE {self.marker_text}{comment_e}')
+                new_text.append(f'{indent}{line} {comment_b}LINE {self.marker_text}{comment_e}')
+                new_text.append('\n')
+            if self.after:
+                new_text.pop()
 
         new_text.append(post_text)
         content.set_text(''.join(new_text))

@@ -19,7 +19,22 @@ log = logging.getLogger(__name__)
 def build_clean_text(pre_text, indent, match_part, post_text, **kw):
     return pre_text + indent + match_part + post_text
 
-def build_insert_test_smudge_block(pre_text, indent, match_part, post_text, lines, comment, **kw):
+def build_insert_test_smudge_block_before(pre_text, indent, match_part, post_text, lines, comment, **kw):
+    return (
+        f'{pre_text}'
+        f'{indent}{comment[0]}BEGIN SMUDGE InsertLineFilter.test[0]{comment[1]}\n'
+        + ''.join(f'{indent}{line}\n' for line in lines) +
+        f'{indent}{comment[0]}END SMUDGE InsertLineFilter.test[0]{comment[1]}\n'
+        f'{indent}{match_part}{post_text}'
+    )
+def build_insert_test_smudge_line_before(pre_text, indent, match_part, post_text, lines, comment, **kw):
+    return (
+        f'{pre_text}'
+        + ''.join(f'{indent}{line} {comment[0]}LINE SMUDGE InsertLineFilter.test[0]{comment[1]}\n' for line in lines) +
+        f'{indent}{match_part}{post_text}'
+    )
+
+def build_insert_test_smudge_block_after(pre_text, indent, match_part, post_text, lines, comment, **kw):
     return (
         f'{pre_text}{indent}{match_part}'
         f'\n{indent}{comment[0]}BEGIN SMUDGE InsertLineFilter.test[0]{comment[1]}'
@@ -27,7 +42,7 @@ def build_insert_test_smudge_block(pre_text, indent, match_part, post_text, line
         f'\n{indent}{comment[0]}END SMUDGE InsertLineFilter.test[0]{comment[1]}'
         f'{post_text}'
     )
-def build_insert_test_smudge_line(pre_text, indent, match_part, post_text, lines, comment, **kw):
+def build_insert_test_smudge_line_after(pre_text, indent, match_part, post_text, lines, comment, **kw):
     return (
         f'{pre_text}{indent}{match_part}'
         + ''.join(f'\n{indent}{line} {comment[0]}LINE SMUDGE InsertLineFilter.test[0]{comment[1]}' for line in lines) +
@@ -171,11 +186,15 @@ void test() {
 '''
 
 SMUDGE_CONTENT_PY_1 = '''
-def boot():
+def root():
     filter1()
 
     print("filter2")
 
+    # BEGIN SMUDGE InsertLineFilter.rootpy[0]
+    if True:
+        do_stuff()
+    # END SMUDGE InsertLineFilter.rootpy[0]
     test_comment("filter3")
 '''
 
@@ -201,7 +220,7 @@ CONFIG_TEST_PATHS = [
         ('TestFilter', 'test', '1234')
     ]),
     ('root.py', TEST_CONTENT_PY, SMUDGE_CONTENT_PY_1, [
-        ('SimpleFilter', 'search', 'root')
+        ('InsertLineFilter', 'before', 'test_com')
     ]),
     ('subdir/test.c', TEST_CONTENT_C, SMUDGE_CONTENT_C_3, [
         ('InsertLineFilter', 'after', 'filter1'),
@@ -231,7 +250,7 @@ CONFIG_TEST_PATHS = [
     ]),
 ]
 
-CONFIG_TOML = '''
+CONFIG_TOML = r'''
 plugins = [
     ".git/plugin-test.py"
 ]
@@ -268,9 +287,9 @@ test = "1234"
 files = "foo.c"
 
 [filters.rootpy]
-type = "Simple"
-search = "root"
-replace = "boot"
+type = "InsertLine"
+before = 'test_com'
+insert = ['if True:', '    do_stuff()']
 files = "/*.py"
 '''
 
@@ -309,30 +328,42 @@ class BasicTests(unittest.TestCase):
             self.assertNotEqual(content.get_text(), expect)
             self.assertEqual(content.get_text(), clean)
 
-    def do_test_inserts(self, comment_style, path, comments, block):
-        filter = filters.InsertLineFilter({
-            'after': r'(?s)im_start.*im_end',
+    def do_test_inserts(self, comment_style, path, comments, block, after):
+        kw = {
+            'smudge_check_clean': False,
             'insert': '\n'.join(TEST_LINES),
             'comment_style': comment_style,
             'block': block
-        }, 'test', 0)
+        }
+        kw['after' if after else 'before'] = r'(?s)im_start.*im_end'
+
+        filter = filters.InsertLineFilter(kw, 'test', 0)
         filter.update_config()
-        f = build_insert_test_smudge_block if block else build_insert_test_smudge_line
+        if after:
+            f = build_insert_test_smudge_block_after if block else build_insert_test_smudge_line_after
+        else:
+            f = build_insert_test_smudge_block_before if block else build_insert_test_smudge_line_before
         for kw in INSERT_TESTS:
             smudge_expect = f(**kw, lines=TEST_LINES, comment=comments)
             self.do_test_filter(filter, kw, path, smudge_expect)
 
     def test_insert_block_c(self):
-        self.do_test_inserts('css', Path('test.xxx'), git_smudge.COMMENT_C, True)
+        self.do_test_inserts('css', Path('test.xxx'), git_smudge.COMMENT_C, True, True)
 
     def test_insert_block_sql(self):
-        self.do_test_inserts('auto', Path('test.sql'), git_smudge.COMMENT_DDASH, True)
+        self.do_test_inserts('auto', Path('test.sql'), git_smudge.COMMENT_DDASH, True, True)
 
     def test_insert_line_xml(self):
-        self.do_test_inserts('auto', Path('test.xml'), git_smudge.COMMENT_SGML, True)
+        self.do_test_inserts('auto', Path('test.xml'), git_smudge.COMMENT_SGML, False, True)
 
     def test_insert_line_cpp(self):
-        self.do_test_inserts('auto', Path('test.cpp'), git_smudge.COMMENT_DSLASH, True)
+        self.do_test_inserts('auto', Path('test.cpp'), git_smudge.COMMENT_DSLASH, False, True)
+
+    def test_insert_block_c_before(self):
+        self.do_test_inserts('css', Path('test.xxx'), git_smudge.COMMENT_C, True, False)
+
+    def test_insert_line_sql_before(self):
+        self.do_test_inserts('sql', Path('test.sql'), git_smudge.COMMENT_DDASH, False, False)
 
     def test_comment_out(self):
         filter = filters.CommentOutFilter({
