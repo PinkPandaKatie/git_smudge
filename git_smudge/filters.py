@@ -66,7 +66,7 @@ class InsertLineFilter(GitFilter):
 
     def _set_from_config(self, /, insert, after=None, before=None,
                          marker_text='SMUDGE InsertLineFilter', comment_style='auto',
-                         block=None, **kw):
+                         block=None, skip=0, count=1, **kw):
 
         super()._set_from_config(**kw)
 
@@ -81,6 +81,9 @@ class InsertLineFilter(GitFilter):
         self.block = block if block is not None else len(self.lines) > 1
         self.marker_text = f'{marker_text}.{self.name}[{self.index}]'
         self.marker_esc = re.escape(self.marker_text)
+
+        self.skip = skip
+        self.count = count
 
         match = after or before
         if not match:
@@ -116,46 +119,61 @@ class InsertLineFilter(GitFilter):
 
     def smudge(self, content):
         text = content.get_text()
-        m = self.insert_match.search(text)
-        if not m:
-            log.debug(f'return early')
-            return
+
+        new_text = []
+        remaining_text = text
 
         comment_b, comment_e = get_comment_style(self.comment_style, content.path)
 
-        prev_line_begin = line_begin(text, m.start())
-        if self.after:
-            # Find the end of the line where insert_match matched.
-            insert_point = line_end(text, m.end())
-        else:
-            insert_point = prev_line_begin
+        any_changes = False
+        skip = self.skip
+        count = self.count
 
-        pre_text = text[:insert_point]
-        post_text = text[insert_point:]
+        while count > 0 and (m := self.insert_match.search(remaining_text)):
+            if skip:
+                skip -= 1
+                new_text.append(remaining_text[:m.end()])
+                remaining_text = remaining_text[m.end():]
+                continue
 
-        # Get the indentation of the first matching line
-        indent = RX_SPACE.match(text, prev_line_begin).group(0)
-
-        new_text = [pre_text]
-        if self.after:
-            new_text.append('\n')
-
-        if self.block:
-            new_text.append(f'{indent}{comment_b}BEGIN {self.marker_text}{comment_e}\n')
-            for line in self.lines:
-                new_text.append(f'{indent}{line}\n')
-            new_text.append(f'{indent}{comment_b}END {self.marker_text}{comment_e}')
-            if not self.after:
-                new_text.append('\n')
-        else:
-            for line in self.lines:
-                new_text.append(f'{indent}{line} {comment_b}LINE {self.marker_text}{comment_e}')
-                new_text.append('\n')
+            match_line_begin = line_begin(remaining_text, m.start())
+            match_line_end = line_end(remaining_text, m.end())
             if self.after:
-                new_text.pop()
+                # Find the end of the line where insert_match matched.
+                insert_point = match_line_end
+            else:
+                insert_point = match_line_begin
 
-        new_text.append(post_text)
-        content.set_text(''.join(new_text))
+            pre_text = remaining_text[:insert_point]
+
+            # Get the indentation of the first matching line
+            indent = RX_SPACE.match(remaining_text, match_line_begin).group(0)
+
+            new_text.append(pre_text)
+            if self.after:
+                new_text.append('\n')
+
+            if self.block:
+                new_text.append(f'{indent}{comment_b}BEGIN {self.marker_text}{comment_e}\n')
+                for line in self.lines:
+                    new_text.append(f'{indent}{line}\n')
+                new_text.append(f'{indent}{comment_b}END {self.marker_text}{comment_e}')
+                if not self.after:
+                    new_text.append('\n')
+            else:
+                for line in self.lines:
+                    new_text.append(f'{indent}{line} {comment_b}LINE {self.marker_text}{comment_e}')
+                    new_text.append('\n')
+                if self.after:
+                    new_text.pop()
+
+            count -= 1
+            new_text.append(remaining_text[insert_point:match_line_end])
+            remaining_text = remaining_text[match_line_end:]
+
+        if new_text:
+            new_text.append(remaining_text)
+            content.set_text(''.join(new_text))
 
 class CommentOutFilter(GitFilter):
     def _set_from_config(self, /, match, marker_text='SMUDGE CommentOutFilter',
