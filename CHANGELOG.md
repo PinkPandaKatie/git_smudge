@@ -1,3 +1,9 @@
+[Version 0.0.15 (2024-03-29)](https://pypi.org/project/git_smudge/0.0.15/)
+=============================
+
+* Add `skip` and `count` parameters to InsertLineFilter ([67c8205](https://gitlab.com/ktpanda/git_smudge/-/commit/67c820579f882a4fedc90c20ecf5fc9e9dc32b31))
+
+
 [Version 0.0.14 (2022-11-15)](https://pypi.org/project/git_smudge/0.0.14/)
 =============================
 
