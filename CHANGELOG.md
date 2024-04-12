@@ -1,3 +1,9 @@
+[Version 0.0.16 (2024-04-12)](https://pypi.org/project/git_smudge/0.0.16/)
+=============================
+
+* Use roundtrip_encoding from ktpanda-modules ([9d6820c](https://gitlab.com/ktpanda/git_smudge/-/commit/9d6820c5b832dddf5fee6db5b09ec459a40dab1f))
+
+
 [Version 0.0.15 (2024-03-29)](https://pypi.org/project/git_smudge/0.0.15/)
 =============================
 
