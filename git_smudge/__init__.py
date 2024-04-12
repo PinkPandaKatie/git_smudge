@@ -42,6 +42,8 @@ from pathlib import Path
 
 import argcomplete
 
+from ktpanda.roundtrip_encoding import TextContent
+
 proc_log = logging.getLogger('git-process')
 filt_log = logging.getLogger('filters')
 
@@ -203,131 +205,41 @@ def add_common_args(p):
         help='Show debugging output. Always set true if environment variable '
         'GIT_SMUDGE_DEBUG is set to "1"')
 
-class FileContent:
+class FileContent(TextContent):
     '''Represents the contents of a file being processed. Contains information on how to
     re-encode the contents back to binary.'''
 
     warn_inconsistent_line_endings = True
 
     def __init__(self, path, data, is_smudged=False):
+        super().__init__(data)
         self.path = path
-        self.text_data = None
-        self.bin_data = data
-        self._encoding = 'utf8', 'strict', False, False
         self.is_smudged = is_smudged
-        self.changed = False
-
-    @property
-    def encoding(self):
-        return self._encoding[0]
-
-    @property
-    def has_bom(self):
-        return self._encoding[2]
+        self.warned_line_endings = False
 
     @property
     def is_dos(self):
-        return self._encoding[3]
+        return self.line_endings == 'dos'
 
     @classmethod
     def load(cls, path, is_smudged=False):
         return cls(path, path.read_bytes(), is_smudged)
-
-    def set_from(self, o):
-        self.text_data = o.text_data
-        self.bin_data = o.bin_data
-        self._encoding = o._encoding
 
     def copy(self):
         new = type(self)(self.path, None)
         new.set_from(self)
         return new
 
-    def __eq__(self, o):
-        if not isinstance(o, FileContent):
-            return False
-        if self.text_data is not None and o.text_data is not None:
-            return (self.text_data == o.text_data
-                    and self._encoding == o._encoding)
-
-        return self.get_binary() == o.get_binary()
-
     def get_text(self):
         '''Retrieves the current text, converting it from binary if necessary'''
-        if self.text_data is not None:
-            return self.text_data
+        text = super().get_text()
 
-        data = self.bin_data
-
-        errors = 'strict'
-
-        if data.startswith(b'\xff\xfe'):
-            fmt = 'utf-16le'
-        elif data.startswith(b'\xfe\xff'):
-            fmt = 'utf-16be'
-        else:
-            fmt = 'utf8'
-
-        try:
-            text = data.decode(fmt, errors)
-        except UnicodeDecodeError:
-            fmt = 'utf8'
-            errors = 'surrogateescape'
-            text = data.decode(fmt, errors)
-
-
-        has_bom = text.startswith(BOM)
-        if has_bom:
-            text = text[1:]
-
-        line_endings = set(re.findall(r'\r?\n', text))
-        is_dos = line_endings == {'\r\n'}
-        if is_dos:
-            text = text.replace('\r\n', '\n')
-
-        if len(line_endings) > 1 and self.warn_inconsistent_line_endings:
+        if (self.line_endings == 'mixed'
+            and self.warn_inconsistent_line_endings):
             filt_log.warning('%s has inconsistent line endings!', self.path)
+            self.warn_inconsistent_line_endings = False
 
-        self._encoding = fmt, errors, has_bom, is_dos
-
-        self.text_data = text
         return text
-
-    def get_binary(self):
-        '''Retrieves the current binary data, converting it from text if necessary.'''
-        if self.bin_data is not None:
-            return self.bin_data
-
-        text = self.text_data
-
-        fmt, errors, has_bom, is_dos = self._encoding
-
-        if is_dos:
-            text = text.replace('\n', '\r\n')
-
-        if has_bom:
-            text = BOM + text
-
-        data = self.bin_data = text.encode(self.encoding, errors)
-        return data
-
-    def set_text(self, text):
-        '''Set the text content and clear cached binary content.'''
-        if text != self.text_data:
-            self.text_data = text
-            self.bin_data = None
-            self.changed = True
-            return True
-        return False
-
-    def set_binary(self, data):
-        '''Set the binary content and clear cached text content.'''
-        if data != self.bin_data:
-            self.bin_data = data
-            self.text_data = None
-            self.changed = True
-            return True
-        return False
 
     def _smudge_check(self, filter):
         '''Run `smudge`, checking that `clean` properly restores the content'''
