@@ -35,6 +35,11 @@ else:
 
 from pathlib import Path
 
+try:
+    from subprocess import CREATE_NO_WINDOW
+except ImportError:
+    CREATE_NO_WINDOW = 0
+
 from ktpanda.fileutils import load_json, save_json
 
 from git_smudge import GitFilter, FileContent
@@ -105,8 +110,14 @@ class CacheDict(dict):
         r = self[key] = self.factory(key)
         return r
 
+def run_cmd(cmd, check=True, **kw):
+    if CREATE_NO_WINDOW:
+        kw['creationflags'] = CREATE_NO_WINDOW
+
+    return subprocess.run(cmd, check=check, **kw)
+
 def run_git(cmd, check=True, **kw):
-    return subprocess.run(
+    return run_cmd(
         ['git'] + cmd, stdout=subprocess.PIPE, check=check,
         encoding='utf8', errors='surrogateescape', **kw)
 
