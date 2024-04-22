@@ -1,3 +1,9 @@
+[Version 0.0.17 (2024-04-22)](https://pypi.org/project/git_smudge/0.0.17/)
+=============================
+
+* Windows: Run git with CREATE_NO_WINDOW flag ([a4ae838](https://gitlab.com/ktpanda/git_smudge/-/commit/a4ae838475c365e45d02e37c733ff78a5ceb2783))
+
+
 [Version 0.0.16 (2024-04-12)](https://pypi.org/project/git_smudge/0.0.16/)
 =============================
 
