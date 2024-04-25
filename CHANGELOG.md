@@ -1,3 +1,9 @@
+[Version 0.0.18 (2024-04-25)](https://pypi.org/project/git_smudge/0.0.18/)
+=============================
+
+* Work around issue on Windows that was causing 'git add -p' to hang ([bef01e9](https://gitlab.com/ktpanda/git_smudge/-/commit/bef01e90a116cca0b3cea478888aafbb87c233a5))
+
+
 [Version 0.0.17 (2024-04-22)](https://pypi.org/project/git_smudge/0.0.17/)
 =============================
 
