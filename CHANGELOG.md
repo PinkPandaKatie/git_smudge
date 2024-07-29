@@ -1,3 +1,9 @@
+[Version 0.0.19 (2024-07-28)](https://pypi.org/project/git_smudge/0.0.19/)
+=============================
+
+* Fix line_end() for files with inconsistent line endings ([43ef4fb](https://gitlab.com/ktpanda/git_smudge/-/commit/43ef4fb4dcd115f8110d28ef81d80feb4dc0f56b))
+
+
 [Version 0.0.18 (2024-04-25)](https://pypi.org/project/git_smudge/0.0.18/)
 =============================
 
