@@ -41,7 +41,11 @@ def line_begin(text, pos):
 def line_end(text, pos):
     '''Find the end of the line containing `pos`'''
     try:
-        return text.index('\n', pos)
+        pos = text.index('\n', pos)
+        # The line could still end with '\r\n' because of inconsistent line endings.
+        if pos > 0 and text[pos - 1] == '\r':
+            return pos - 1
+        return pos
     except ValueError:
         return len(text)
 
