@@ -44,12 +44,12 @@ log = logging.getLogger(__name__)
 arg_parser = Parser(description=f'git_smudge version {VERSION}')
 command = arg_parser.command
 
-@command('setup',
+@command('init',
          help="Set up the repository / worktree to enable git-smudge and create an empty "
          "configuration if it doesn't exist")
 @arg('-n', '--no-completion', action='store_true',
      help="Do not attempt to install bash-completion scripts")
-def cmd_setup(parser, args):
+def cmd_init(parser, args):
     if not args.no_completion:
         created, path = setup_completion(True)
         if created:

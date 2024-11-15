@@ -570,7 +570,7 @@ class IntegrationTests(unittest.TestCase):
 
 
     def test_git(self):
-        p = self.run_smudge(['setup'])
+        p = self.run_smudge(['init'])
         self.assertRegex(p.stdout, 'set up for git-smudge')
 
         self.config_path.write_text(CONFIG_TOML, encoding='ascii')

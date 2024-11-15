@@ -25,7 +25,7 @@ This will set up tab completion for `git smudge`
 The first step is to run:
 
 ```
-$ git smudge setup
+$ git smudge init
 ```
 
 This will do three things:
