@@ -1,3 +1,9 @@
+[Version 0.0.20 (2024-11-15)](https://pypi.org/project/git_smudge/0.0.20/)
+=============================
+
+* Rename 'git smudge setup' to 'git smudge init' to be more consistent with other Git plugins ([18d662c](https://gitlab.com/ktpanda/git_smudge/-/commit/18d662c37a0fc1b298d2607ae78fcfe085266a35))
+
+
 [Version 0.0.19 (2024-07-28)](https://pypi.org/project/git_smudge/0.0.19/)
 =============================
 

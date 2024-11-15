@@ -47,7 +47,7 @@ from ktpanda.roundtrip_encoding import TextContent
 proc_log = logging.getLogger('git-process')
 filt_log = logging.getLogger('filters')
 
-VERSION = "0.0.19"
+VERSION = "0.0.20"
 
 MAX_PACKET_CONTENT_SIZE = 65516
 BOM = '\ufeff'
