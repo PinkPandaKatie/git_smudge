@@ -1,3 +1,10 @@
+[Version 0.0.21 (2024-11-15)](https://pypi.org/project/git_smudge/0.0.21/)
+=============================
+
+* Always run `git ls-files` and `git update-index` from root of working tree ([a2b3f51](https://gitlab.com/ktpanda/git_smudge/-/commit/a2b3f51c360d48439135d25136f216f49bbe5466))
+  * This fixes a bug where `git smudge apply` would fail when running in a subdirectory of the working tree
+
+
 [Version 0.0.20 (2024-11-15)](https://pypi.org/project/git_smudge/0.0.20/)
 =============================
 
