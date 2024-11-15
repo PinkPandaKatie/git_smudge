@@ -410,7 +410,7 @@ class Config:
     def walk_files(self, old_config, new_config):
         # Get a list of all files tracked in the repository. `git ls-files -z` will spit
         # out a NUL-separated list.
-        repo_files = run_git(['ls-files', '--stage', '-z']).stdout.split('\0')
+        repo_files = run_git(['ls-files', '--stage', '-z'], cwd=self.worktree).stdout.split('\0')
 
         # If there are no files, or there was a terminating NUL, there will be a blank
         # item at the end
@@ -498,7 +498,7 @@ class Config:
             # Have git stat() all the files we've changed so it doesn't automatically
             # assume they have been "modified" just because th
             if update_index_data:
-                run_git(['update-index', '-z', '--index-info'], input=''.join(update_index_data))
+                run_git(['update-index', '-z', '--index-info'], input=''.join(update_index_data), cwd=self.worktree)
 
             log.info('git-smudge configuration updated for %s, %d files changed',
                      self.worktree, change_count)
