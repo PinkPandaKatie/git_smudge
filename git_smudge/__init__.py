@@ -109,11 +109,13 @@ LANG_MAP = {
     'Javascript': (COMMENT_DSLASH, COMMENT_C,       'js ts'),
     'Swift':      (COMMENT_DSLASH, COMMENT_C,       'swift'),
     'PHP':        (COMMENT_DSLASH, COMMENT_C,       'php'),
+    'OpenSCAD':   (COMMENT_DSLASH, COMMENT_C,       'scad'),
+    'POVRay':     (COMMENT_DSLASH, COMMENT_C,       'pov'),
 
     # SGML
     'HTML':       (None,           COMMENT_SGML,    'html'),
     'XML':        (None,           COMMENT_SGML,    'xml'),
-    'SGML':       (None,           COMMENT_SGML,    'html xml sgml'),
+    'SGML':       (None,           COMMENT_SGML,    'sgml'),
 
     # ';'
     'Lisp':       (COMMENT_SEMI,   None,            'el scm lisp lsp l cl fasl'),
