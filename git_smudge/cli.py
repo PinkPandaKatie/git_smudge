@@ -34,7 +34,8 @@ from pathlib import Path
 from ktpanda.cli import Parser, arg
 
 # Local imports
-from . import VERSION, LANG_MAP
+from . import VERSION
+from .comment_map import LANG_MAP
 from .config import Config, run_git
 
 log = logging.getLogger(__name__)
