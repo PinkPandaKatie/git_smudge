@@ -2,7 +2,7 @@ import sys
 import subprocess
 from git_smudge import ConfigDispatchFilter
 from git_smudge.config import Config
-from git_smudge.__main__ import setup_logging
+from git_smudge.cli import setup_logging
 
 def main():
     # HACK: On windows, git runs our filter process through 'sh.exe'. However since

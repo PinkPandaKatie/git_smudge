@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 
 import git_smudge
-import git_smudge.__main__
+import git_smudge.cli
 from git_smudge import config, filters
 
 log = logging.getLogger(__name__)
@@ -428,7 +428,7 @@ class BasicTests(unittest.TestCase):
 
     def get_filters_for_args(self, argv):
         p = argparse.ArgumentParser(description='')
-        git_smudge.__main__.add_arguments_for_main(p)
+        git_smudge.cli.add_arguments_for_main(p)
         args = p.parse_args(argv)
         for filter in args.filters:
             filter.update_config()
@@ -597,5 +597,5 @@ class IntegrationTests(unittest.TestCase):
         self.run_apply('clean', 0)
 
 if __name__ == '__main__':
-    git_smudge.__main__.setup_logging(False)
+    git_smudge.cli.setup_logging(False)
     unittest.main()
