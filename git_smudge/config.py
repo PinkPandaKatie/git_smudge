@@ -43,8 +43,8 @@ except ImportError:
 from ktpanda.fileutils import load_json, save_json
 from ktpanda.dictutils import CacheDict
 
-from git_smudge import GitFilter, FileContent
-from git_smudge.filters import SimpleFilter, InsertLineFilter, CommentOutFilter
+from . import GitFilter, FileContent
+from .filters import SimpleFilter, InsertLineFilter, CommentOutFilter
 
 log = logging.getLogger('config')
 

@@ -11,8 +11,8 @@ import logging
 from pathlib import Path
 
 import git_smudge
-import git_smudge.cli
-from git_smudge import config, filters
+from . import FileContent
+from . import config, filters, cli
 
 log = logging.getLogger(__name__)
 
@@ -314,7 +314,7 @@ class BasicTests(unittest.TestCase):
         pass
 
     def do_test_filter(self, filter, kw, path, expect):
-        content = git_smudge.FileContent(path, None, False)
+        content = FileContent(path, None, False)
         clean = build_clean_text(**kw)
         content.set_text(clean)
 
@@ -384,7 +384,7 @@ class BasicTests(unittest.TestCase):
         filter = filters.SimpleFilter({'search': 'search_text', 'replace': 'replace_text'})
         filter.update_config()
 
-        content = git_smudge.FileContent(Path('test.txt'), None, False)
+        content = FileContent(Path('test.txt'), None, False)
 
         content.set_text('some x_text data')
         log.debug('check filter: %r', content.text_data)
@@ -428,7 +428,7 @@ class BasicTests(unittest.TestCase):
 
     def get_filters_for_args(self, argv):
         p = argparse.ArgumentParser(description='')
-        git_smudge.cli.add_arguments_for_main(p)
+        cli.add_arguments_for_main(p)
         args = p.parse_args(argv)
         for filter in args.filters:
             filter.update_config()
@@ -597,5 +597,5 @@ class IntegrationTests(unittest.TestCase):
         self.run_apply('clean', 0)
 
 if __name__ == '__main__':
-    git_smudge.cli.setup_logging(False)
+    cli.setup_logging(False)
     unittest.main()
