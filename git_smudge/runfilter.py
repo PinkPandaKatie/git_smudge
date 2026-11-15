@@ -2,6 +2,7 @@ import sys
 import subprocess
 from . import ConfigDispatchFilter
 from .config import Config
+from .git_filter_io import GitFilterIO, set_binary_mode
 from .cli import setup_logging
 
 def main():
@@ -23,13 +24,19 @@ def main():
             [sys.executable, '-m', 'git_smudge.runfilter', '--run'] + args)
         return
 
+    set_binary_mode(sys.stdin.fileno())
+    set_binary_mode(sys.stdout.fileno())
+
     setup_logging(False)
     cfg = Config.from_git()
     cfg.load()
     cfg.warn_config_newer()
-    filter = ConfigDispatchFilter(cfg)
+    filter_gen = ConfigDispatchFilter(cfg)
+
+    io = GitFilterIO(sys.stdin.buffer, sys.stdout.buffer, filter_gen)
+
     try:
-        filter.run_process()
+        io.run_process()
     except EOFError:
         pass
 

@@ -180,33 +180,6 @@ def get_comment_style(ext, path=None, prefer_block=False):
 
     return block_comment if prefer_block else line_comment
 
-def add_single_run_args(p):
-    '''Add the common arguments to an `argparse.ArgumentParser`'''
-    p.add_argument(
-        '-s', '--smudge',
-        dest='clean', action='store_false', default=None,
-        help='Filter data from STDIN and apply working tree changes')
-
-    p.add_argument(
-        '-c', '--clean',
-        dest='clean', action='store_true',
-        help='Filter data from STDIN and undo working tree changes')
-
-    p.add_argument(
-        '-p', '--path', type=Path,
-        help='Path to the file being processed')
-
-    p.add_argument(
-        '-P', '--process', action='store_true',
-        help='Run the filter in "process" mode, filtering multiple files')
-
-def add_common_args(p):
-    '''Add common arguments to an `argparse.ArgumentParser`'''
-    p.add_argument(
-        '-D', '--debug', action='store_true',
-        help='Show debugging output. Always set true if environment variable '
-        'GIT_SMUDGE_DEBUG is set to "1"')
-
 class FileContent(TextContent):
     '''Represents the contents of a file being processed. Contains information on how to
     re-encode the contents back to binary.'''
@@ -305,47 +278,6 @@ class GitFilter:
     def update_config(self):
         self._set_from_config(**self.config)
 
-    def read_packet(self):
-        length_data = sys.stdin.buffer.read(4)
-        if not length_data:
-            raise EOFError()
-
-        proc_log.debug('length = %r', length_data)
-
-        ln = int(length_data.decode('ascii'), 16)
-        if ln == 0:
-            pkt = None
-        else:
-            pkt = sys.stdin.buffer.read(ln - 4)
-
-        proc_log.debug('read packet %d %r', ln, pkt)
-
-        return pkt
-
-    def read_packet_text(self):
-        data = self.read_packet()
-        return None if data is None else data.decode('utf8').rstrip('\n')
-
-    def write_packet(self, val):
-        if isinstance(val, str):
-            val = (val + '\n').encode('utf8')
-        length_data = f'{len(val) + 4:04X}'.encode('ascii')
-
-        proc_log.debug('write packet %r %r', length_data, val)
-        sys.stdout.buffer.write(length_data)
-        sys.stdout.buffer.write(val)
-
-    def flush(self):
-        proc_log.debug('flush')
-
-        sys.stdout.buffer.write(b'0000')
-        sys.stdout.buffer.flush()
-
-    def expect_packet(self, expect):
-        pkt = self.read_packet_text()
-        if pkt != expect:
-            raise ValueError(f'Expected {expect!r}, got {pkt!r}')
-
     def get_filters(self, path):
         return (self,)
 
@@ -355,154 +287,15 @@ class GitFilter:
     def smudge(self, content):
         pass
 
-    def read_key_val(self):
-        rtn = {}
-        while True:
-            pkt = self.read_packet_text()
-            if pkt is None:
-                return rtn
-            key, _, val = pkt.partition('=')
-            if key in rtn:
-                rtn[key] = rtn[key] + '\n' + val
-            else:
-                rtn[key] = val
-
-    def run_process(self):
-        try:
-            # Make sure stdin/stdout is in binary mode on Windows. Use `getattr` so pylint
-            # doesn't complain about the attribute being missing.
-            import msvcrt
-            O_BINARY = getattr(os, 'O_BINARY')
-            msvcrt.setmode(sys.stdin.fileno(), O_BINARY)
-            msvcrt.setmode(sys.stdout.fileno(), O_BINARY)
-        except (ImportError, AttributeError):
-            pass
-
-        ident = self.read_packet_text()
-        if ident != 'git-filter-client':
-            raise ValueError(f'Invalid ident {ident!r}')
-
-        header = self.read_key_val()
-        if header.get('version') != '2':
-            raise ValueError(f'Invalid version {header.get("version")}')
-
-        self.write_packet('git-filter-server')
-        self.write_packet('version=2')
-        self.flush()
-
-        caps = self.read_key_val()
-
-        self.write_packet('capability=clean')
-        self.write_packet('capability=smudge')
-        self.flush()
-
-        while True:
-            header = self.read_key_val()
-            cmd = header['command']
-            path = header['pathname']
-
-            if not path:
-                raise ValueError('Empty path')
-
-            filters = self.get_filters(path)
-            if not filters:
-                proc_log.debug('No filters for %s, bailing early', path)
-                # Read the data and discard it
-                while self.read_packet() is not None:
-                    pass
-                self.write_packet('status=error')
-                self.flush()
-                continue
-
-            fp = BytesIO()
-            while True:
-                pkt = self.read_packet()
-                if not pkt:
-                    break
-                fp.write(pkt)
-
-            data = fp.getvalue()
-            if cmd in {'clean', 'smudge'}:
-                content = FileContent(Path(path), data, cmd == 'clean')
-
-                try:
-                    if cmd == 'smudge':
-                        content.smudge(filters)
-                    else:
-                        content.clean(filters)
-
-                except Exception:
-                    proc_log.exception('Failed to %s %s', cmd, path)
-                    self.write_packet('status=error')
-                    self.flush()
-                    continue
-            else:
-                raise ValueError('Invalid command: {command!r}')
-
-            if not content.changed:
-                proc_log.debug('Filters for %s did not change content', path)
-                self.write_packet('status=error')
-                self.flush()
-                continue
-
-            self.write_packet('status=success')
-            self.flush()
-
-            fp = BytesIO(content.get_binary())
-            while True:
-                pkt = fp.read(MAX_PACKET_CONTENT_SIZE)
-                if not pkt:
-                    break
-                self.write_packet(pkt)
-            self.flush()
-            self.flush()
-
-    def filter_one(self, path, clean):
-        data = sys.stdin.buffer.read()
-        content = FileContent(path, data, clean)
-        try:
-            self.clean(content)
-            if not clean:
-                self.smudge(content)
-        except Exception:
-            sys.stdout.buffer.write(data)
-            traceback.print_exc()
-        else:
-            sys.stdout.buffer.write(content.get_binary())
-
-    def add_extra_arguments(self, p):
-        pass
-
-    def run_main_other(self):
-        print('Must specify --smudge, --clean, or --process')
-
-    def run_main(self):
-        '''Run this filter in standalone mode'''
-        self.update_config()
-
-        p = argparse.ArgumentParser(description='')
-        add_common_args(p)
-        add_single_run_args(p)
-        self.add_extra_arguments(p)
-        argcomplete.autocomplete(p)
-        args = p.parse_args()
-
-        self.args = args
-        if args.process:
-            try:
-                self.run_process()
-            except EOFError:
-                pass
-        elif args.clean is not None:
-            self.filter_one(args.path, args.clean)
-        else:
-            self.run_main_other()
-
     def __repr__(self):
         params = ", ".join(f'{k}={v!r}' for k, v in self.config.items())
         return f'{type(self).__name__}({params})'
 
-class ConfigDispatchFilter(GitFilter):
+class FilterGenerator:
+    def get_filters(self, path):
+        return []
+
+class ConfigDispatchFilter(FilterGenerator):
     def __init__(self, config):
         super().__init__()
         self.cfg = config

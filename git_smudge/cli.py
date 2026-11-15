@@ -23,7 +23,6 @@
 
 import sys
 import os
-import argparse
 import argcomplete
 import subprocess
 import logging
@@ -35,7 +34,7 @@ from pathlib import Path
 from ktpanda.cli import Parser, arg
 
 # Local imports
-from . import VERSION, LANG_MAP, add_common_args
+from . import VERSION, LANG_MAP
 from .config import Config, run_git
 
 log = logging.getLogger(__name__)
@@ -139,7 +138,7 @@ def setup_completion(ignore_existing=False):
         if not dir:
             continue
 
-        path = Path(dir) / '/bash-completion/completions/git-smudge'
+        path = Path(dir) / 'bash-completion/completions/git-smudge'
         if not ignore_existing and path.exists():
             return False, path
 
@@ -163,6 +162,13 @@ def load_config():
     cfg = Config.from_git()
     cfg.load()
     return cfg
+
+def add_common_args(p):
+    '''Add common arguments to an `argparse.ArgumentParser`'''
+    p.add_argument(
+        '-D', '--debug', action='store_true',
+        help='Show debugging output. Always set true if environment variable '
+        'GIT_SMUDGE_DEBUG is set to "1"')
 
 def add_arguments_for_main(p):
     p.set_defaults(debug=False)
