@@ -1,3 +1,16 @@
+[Version 0.0.22 (2026-11-15)](https://pypi.org/project/git_smudge/0.0.22/)
+=============================
+
+* Add --version argument ([30fb568](https://gitlab.com/ktpanda/git_smudge/-/commit/30fb568a9c810f3ea1d868c2b8cf54c50de910c8))
+* Fix unit tests on Windows ([107ba6f](https://gitlab.com/ktpanda/git_smudge/-/commit/107ba6f5aa9651e6d7024ab6f32e820d817ade29))
+  * - Running `shutil.rmtree` in tearDown() would sometimes fail. Using `tempfile.TemporaryDirectory.cleanup` solves that by ignoring access errors.
+* Move FileContent and GitFilter into new `filter` module ([0c61f74](https://gitlab.com/ktpanda/git_smudge/-/commit/0c61f7481dcc852a7da2c7d29cbc1e6dcfd3f923))
+* Refactor comment map into new module ([378084d](https://gitlab.com/ktpanda/git_smudge/-/commit/378084d46a5ed8dfc24df6201f7944b0b58ed066))
+* Refactor Git filter process into new module git_filter_io.py ([3f56e96](https://gitlab.com/ktpanda/git_smudge/-/commit/3f56e96d18f31d8c1d46a67925a2dc759ee7e050))
+* Move bulk of __main__.py into new cli.py ([0dd406c](https://gitlab.com/ktpanda/git_smudge/-/commit/0dd406c277b7b816774dac0693ea2578b336ec3e))
+* Set O_BINARY on both sys.stdin and sys.stdout ([49733a3](https://gitlab.com/ktpanda/git_smudge/-/commit/49733a307884d03e59ee0f1b5c180632a622dce8))
+
+
 [Version 0.0.21 (2024-11-15)](https://pypi.org/project/git_smudge/0.0.21/)
 =============================
 
