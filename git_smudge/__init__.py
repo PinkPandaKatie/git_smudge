@@ -310,7 +310,6 @@ class GitFilter:
         if not length_data:
             raise EOFError()
 
-
         proc_log.debug('length = %r', length_data)
 
         ln = int(length_data.decode('ascii'), 16)
@@ -370,10 +369,12 @@ class GitFilter:
 
     def run_process(self):
         try:
-            # Make sure stdout is in binary mode on Windows. Use `getattr` so pylint
+            # Make sure stdin/stdout is in binary mode on Windows. Use `getattr` so pylint
             # doesn't complain about the attribute being missing.
             import msvcrt
-            msvcrt.setmode(sys.stdin.fileno(), getattr(os, 'O_BINARY'))
+            O_BINARY = getattr(os, 'O_BINARY')
+            msvcrt.setmode(sys.stdin.fileno(), O_BINARY)
+            msvcrt.setmode(sys.stdout.fileno(), O_BINARY)
         except (ImportError, AttributeError):
             pass
 
