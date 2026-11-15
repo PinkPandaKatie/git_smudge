@@ -1,4 +1,4 @@
-# git_smudge
+# git_smudge.builtin_filters
 #
 # Copyright (C) 2026 Katie Rust (katie@ktpanda.org)
 #

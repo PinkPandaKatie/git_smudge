@@ -44,7 +44,7 @@ from ktpanda.fileutils import load_json, save_json
 from ktpanda.dictutils import CacheDict
 
 from . import GitFilter, FileContent
-from .filters import SimpleFilter, InsertLineFilter, CommentOutFilter
+from .builtin_filters import SimpleFilter, InsertLineFilter, CommentOutFilter
 
 log = logging.getLogger('config')
 
