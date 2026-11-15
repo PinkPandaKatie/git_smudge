@@ -43,7 +43,7 @@ except ImportError:
 from ktpanda.fileutils import load_json, save_json
 from ktpanda.dictutils import CacheDict
 
-from . import GitFilter, FileContent
+from .filter import GitFilter, FilterGenerator, FileContent
 from .builtin_filters import SimpleFilter, InsertLineFilter, CommentOutFilter
 
 log = logging.getLogger('config')
@@ -156,6 +156,14 @@ class Pattern:
         self.dir_pattern, self.file_pattern = pat
         self.include_rules = []
         self.exclude_rules = []
+
+class ConfigDispatchFilter(FilterGenerator):
+    def __init__(self, config):
+        super().__init__()
+        self.cfg = config
+
+    def get_filters(self, path):
+        return self.cfg.working_config.get_filters_for_path(path)
 
 class FilterConfig:
     def __init__(self, root):

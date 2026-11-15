@@ -10,9 +10,8 @@ import subprocess
 import logging
 from pathlib import Path
 
-import git_smudge
-from . import FileContent
-from . import config, filters, cli
+from .filter import FileContent
+from . import config, builtin_filters, cli, comment_map
 
 log = logging.getLogger(__name__)
 
@@ -337,7 +336,7 @@ class BasicTests(unittest.TestCase):
         }
         kw['after' if after else 'before'] = r'(?s)im_start.*im_end'
 
-        filter = filters.InsertLineFilter(kw, 'test', 0)
+        filter = builtin_filters.InsertLineFilter(kw, 'test', 0)
         filter.update_config()
         if after:
             f = build_insert_test_smudge_block_after if block else build_insert_test_smudge_line_after
@@ -348,32 +347,32 @@ class BasicTests(unittest.TestCase):
             self.do_test_filter(filter, kw, path, smudge_expect)
 
     def test_insert_block_c(self):
-        self.do_test_inserts('css', Path('test.xxx'), git_smudge.COMMENT_C, True, True)
+        self.do_test_inserts('css', Path('test.xxx'), comment_map.COMMENT_C, True, True)
 
     def test_insert_block_sql(self):
-        self.do_test_inserts('auto', Path('test.sql'), git_smudge.COMMENT_DDASH, True, True)
+        self.do_test_inserts('auto', Path('test.sql'), comment_map.COMMENT_DDASH, True, True)
 
     def test_insert_line_xml(self):
-        self.do_test_inserts('auto', Path('test.xml'), git_smudge.COMMENT_SGML, False, True)
+        self.do_test_inserts('auto', Path('test.xml'), comment_map.COMMENT_SGML, False, True)
 
     def test_insert_line_cpp(self):
-        self.do_test_inserts('auto', Path('test.cpp'), git_smudge.COMMENT_DSLASH, False, True)
+        self.do_test_inserts('auto', Path('test.cpp'), comment_map.COMMENT_DSLASH, False, True)
 
     def test_insert_block_c_before(self):
-        self.do_test_inserts('css', Path('test.xxx'), git_smudge.COMMENT_C, True, False)
+        self.do_test_inserts('css', Path('test.xxx'), comment_map.COMMENT_C, True, False)
 
     def test_insert_line_sql_before(self):
-        self.do_test_inserts('sql', Path('test.sql'), git_smudge.COMMENT_DDASH, False, False)
+        self.do_test_inserts('sql', Path('test.sql'), comment_map.COMMENT_DDASH, False, False)
 
     def test_comment_out(self):
-        filter = filters.CommentOutFilter({
+        filter = builtin_filters.CommentOutFilter({
             'match': '(?s)im_start.*im_end'
         }, 'test', 0)
         filter.update_config()
         comment_styles = [
-            ('test.py', git_smudge.COMMENT_HASH),
-            ('test.xml', git_smudge.COMMENT_SGML),
-            ('test.css', git_smudge.COMMENT_C),
+            ('test.py', comment_map.COMMENT_HASH),
+            ('test.xml', comment_map.COMMENT_SGML),
+            ('test.css', comment_map.COMMENT_C),
         ]
         for i, kw in enumerate(INSERT_TESTS):
             fname, comments = comment_styles[i % len(comment_styles)]
@@ -381,7 +380,7 @@ class BasicTests(unittest.TestCase):
             self.do_test_filter(filter, kw, Path(fname), commented)
 
     def test_check(self):
-        filter = filters.SimpleFilter({'search': 'search_text', 'replace': 'replace_text'})
+        filter = builtin_filters.SimpleFilter({'search': 'search_text', 'replace': 'replace_text'})
         filter.update_config()
 
         content = FileContent(Path('test.txt'), None, False)
@@ -466,18 +465,18 @@ class ConfigTests(unittest.TestCase):
 
         filter_list = nf['filter1']
         self.assertEqual(len(filter_list), 1)
-        self.assertIsInstance(filter_list[0], filters.InsertLineFilter)
+        self.assertIsInstance(filter_list[0], builtin_filters.InsertLineFilter)
 
         filter_list = nf['filter2']
         self.assertEqual(len(filter_list), 3)
-        self.assertIsInstance(filter_list[0], filters.SimpleFilter)
-        self.assertIsInstance(filter_list[1], filters.InsertLineFilter)
-        self.assertIsInstance(filter_list[2], filters.CommentOutFilter)
+        self.assertIsInstance(filter_list[0], builtin_filters.SimpleFilter)
+        self.assertIsInstance(filter_list[1], builtin_filters.InsertLineFilter)
+        self.assertIsInstance(filter_list[2], builtin_filters.CommentOutFilter)
 
         filter_list = nf['filter3']
         self.assertEqual(len(filter_list), 2)
-        self.assertIsInstance(filter_list[0], filters.SimpleFilter)
-        self.assertIsInstance(filter_list[1], filters.InsertLineFilter)
+        self.assertIsInstance(filter_list[0], builtin_filters.SimpleFilter)
+        self.assertIsInstance(filter_list[1], builtin_filters.InsertLineFilter)
 
         pats = filter_conf.patterns
         self.assertSetEqual(set(pat[:2] for pat in pats), {

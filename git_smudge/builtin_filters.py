@@ -24,7 +24,7 @@
 import re
 import logging
 
-from . import GitFilter
+from .filter import GitFilter
 from .comment_map import get_comment_style
 
 RX_SPACE = re.compile(r'[ \t]*')

@@ -1,7 +1,6 @@
 import sys
 import subprocess
-from . import ConfigDispatchFilter
-from .config import Config
+from .config import Config, ConfigDispatchFilter
 from .git_filter_io import GitFilterIO, set_binary_mode
 from .cli import setup_logging
 

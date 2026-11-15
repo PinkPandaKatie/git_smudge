@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Optional, Union
 
 # Local imports
-from . import FileContent
+from .filter import FileContent
 
 proc_log = logging.getLogger('git-process')
 filt_log = logging.getLogger('filters')
