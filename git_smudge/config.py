@@ -41,6 +41,7 @@ except ImportError:
     CREATE_NO_WINDOW = 0
 
 from ktpanda.fileutils import load_json, save_json
+from ktpanda.dictutils import CacheDict
 
 from git_smudge import GitFilter, FileContent
 from git_smudge.filters import SimpleFilter, InsertLineFilter, CommentOutFilter
@@ -99,16 +100,6 @@ warn-inconsistent-line-endings = true
 # filters = "filter3"
 # files  = "special.c"
 '''
-
-class CacheDict(dict):
-    '''Works like `defaultdict`, except it passes the key to the factory function'''
-    def __init__(self, factory):
-        super().__init__()
-        self.factory = factory
-
-    def __missing__(self, key):
-        r = self[key] = self.factory(key)
-        return r
 
 def run_cmd(cmd, check=True, **kw):
     if CREATE_NO_WINDOW:
