@@ -1,6 +1,6 @@
 # git_smudge.config
 #
-# Copyright (C) 2022 Katie Rust (katie@ktpanda.org)
+# Copyright (C) 2026 Katie Rust (katie@ktpanda.org)
 #
 # Permission is hereby granted, free of charge, to any person obtaining
 # a copy of this software and associated documentation files (the
