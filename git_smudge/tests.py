@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 
 from .filter import FileContent
-from . import config, builtin_filters, cli, comment_map
+from . import builtin_filters, cli, comment_map
 
 log = logging.getLogger(__name__)
 
@@ -455,12 +455,12 @@ class ConfigTests(TempDirTestCase):
         shutil.rmtree(self.root)
 
     def test_config_1(self):
-        cfg = config.Config(self.root, self.gitdir)
-        self.assertEqual(self.config_path, cfg.config_path)
+        git_smudge = cli.GitSmudge(self.root, self.gitdir)
+        self.assertEqual(self.config_path, git_smudge.config_path)
 
-        cfg.load()
-        cfg.load_new()
-        filter_conf = cfg.new_config
+        git_smudge.load_config()
+        git_smudge.load_new_config()
+        filter_conf = git_smudge.new_config
 
         self.assertSetEqual(set(filter_conf.filter_classes), {
             'test', 'simple', 'insertline', 'commentout'
@@ -544,7 +544,7 @@ class IntegrationTests(TempDirTestCase):
             stdout=subprocess.PIPE, **kw)
 
     def run_git(self, args, **kw):
-        return config.run_git(args, cwd=self.root, env=self.env)
+        return cli.run_git(args, cwd=self.root, env=self.env)
 
     def run_apply(self, cmd, expect_changed):
         p = self.run_smudge([cmd], stderr=subprocess.PIPE)

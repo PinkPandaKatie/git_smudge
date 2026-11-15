@@ -1,8 +1,8 @@
 import sys
 import subprocess
-from .config import Config, ConfigDispatchFilter
+from .config import ConfigDispatchFilter
 from .git_filter_io import GitFilterIO, set_binary_mode
-from .cli import setup_logging
+from .cli import GitSmudge, setup_logging
 
 def main():
     # HACK: On windows, git runs our filter process through 'sh.exe'. However since
@@ -27,10 +27,9 @@ def main():
     set_binary_mode(sys.stdout.fileno())
 
     setup_logging(False)
-    cfg = Config.from_git()
-    cfg.load()
-    cfg.warn_config_newer()
-    filter_gen = ConfigDispatchFilter(cfg)
+    git_smudge = GitSmudge.from_git()
+    git_smudge.warn_config_newer()
+    filter_gen = ConfigDispatchFilter(git_smudge.working_config)
 
     io = GitFilterIO(sys.stdin.buffer, sys.stdout.buffer, filter_gen)
 
