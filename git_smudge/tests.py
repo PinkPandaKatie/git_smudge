@@ -434,10 +434,16 @@ class BasicTests(unittest.TestCase):
 
         return args.filters
 
-class ConfigTests(unittest.TestCase):
+class TempDirTestCase(unittest.TestCase):
     def setUp(self):
-        self.tempdir = Path(tempfile.mkdtemp(prefix='git_smudge_unittest'))
-        self.gitdir = self.tempdir / 'gitdir'
+        self._tmpdir = tempfile.TemporaryDirectory(prefix=f'git_smudge_unittest_{type(self).__name__}_')
+        self.root = Path(self._tmpdir.name)
+        self.addCleanup(self._tmpdir.cleanup)
+
+class ConfigTests(TempDirTestCase):
+    def setUp(self):
+        super().setUp()
+        self.gitdir = self.root / 'gitdir'
         self.gitdir.mkdir()
 
         self.config_path = self.gitdir / 'git-smudge.toml'
@@ -446,10 +452,10 @@ class ConfigTests(unittest.TestCase):
         (self.gitdir / 'plugin-test.py').write_text(PLUGIN_TEST)
 
     def tearDown(self):
-        shutil.rmtree(self.tempdir)
+        shutil.rmtree(self.root)
 
     def test_config_1(self):
-        cfg = config.Config(self.tempdir, self.gitdir)
+        cfg = config.Config(self.root, self.gitdir)
         self.assertEqual(self.config_path, cfg.config_path)
 
         cfg.load()
@@ -489,10 +495,10 @@ class ConfigTests(unittest.TestCase):
                 filter_list = filter_conf.get_filters_for_path(path)
                 self.assertEqual([type(f).__name__ for f in filter_list], [f[0] for f in expect_filters])
 
-class IntegrationTests(unittest.TestCase):
+class IntegrationTests(TempDirTestCase):
     def setUp(self):
-        self.tempdir = Path(tempfile.mkdtemp(prefix='git_smudge_unittest'))
-        self.gitdir = self.tempdir / '.git'
+        super().setUp()
+        self.gitdir = self.root / '.git'
 
         # Make sure that running python -m git_smudge is actually testing the code where
         # we are located.
@@ -507,7 +513,7 @@ class IntegrationTests(unittest.TestCase):
             'from git_smudge import tests;'
             'sys.exit(0 if tests.__file__ == sys.argv[1] else 1)',
             __file__
-        ], env=self.env, cwd=self.tempdir, check=False)
+        ], env=self.env, cwd=self.root, check=False)
         if p.returncode != 0:
             self.skipTest(
                 "Importing git_smudge.tests from temporary directory "
@@ -523,25 +529,22 @@ class IntegrationTests(unittest.TestCase):
 
         (self.gitdir / 'plugin-test.py').write_text(PLUGIN_TEST)
         for path, clean_content, smudge_content, expect_filters in CONFIG_TEST_PATHS:
-            fpath = self.tempdir / path
+            fpath = self.root / path
             fpath.parent.mkdir(parents=True, exist_ok=True)
             fpath.write_text(clean_content)
 
         self.run_git(['add', '.'])
         self.run_git(['commit', '-m', 'Initial commit'])
 
-    def tearDown(self):
-        shutil.rmtree(self.tempdir)
-
     def run_smudge(self, args, **kw):
         cmd = [sys.executable, '-m', 'git_smudge'] + args
         return subprocess.run(
-            cmd, env=self.env, cwd=self.tempdir,
+            cmd, env=self.env, cwd=self.root,
             encoding='utf8',
             stdout=subprocess.PIPE, **kw)
 
     def run_git(self, args, **kw):
-        return config.run_git(args, cwd=self.tempdir, env=self.env)
+        return config.run_git(args, cwd=self.root, env=self.env)
 
     def run_apply(self, cmd, expect_changed):
         p = self.run_smudge([cmd], stderr=subprocess.PIPE)
@@ -556,7 +559,7 @@ class IntegrationTests(unittest.TestCase):
 
         for path, clean_content, smudge_content, expect_filters in CONFIG_TEST_PATHS:
             with self.subTest(cmd=cmd, path=path):
-                fpath = self.tempdir / path
+                fpath = self.root / path
                 content = fpath.read_text(encoding='utf8')
                 if cmd == 'clean':
                     self.assertEqual(
