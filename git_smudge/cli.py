@@ -167,6 +167,10 @@ def load_config():
 def add_common_args(p):
     '''Add common arguments to an `argparse.ArgumentParser`'''
     p.add_argument(
+        '-V', '--version', action='store_true',
+        help='Shows version of git_smudge and exits')
+
+    p.add_argument(
         '-D', '--debug', action='store_true',
         help='Show debugging output. Always set true if environment variable '
         'GIT_SMUDGE_DEBUG is set to "1"')
@@ -228,6 +232,10 @@ def main(prog='git-smudge'):
     argcomplete.autocomplete(p)
 
     args = p.parse_args()
+
+    if args.version:
+        print(VERSION)
+        return
 
     setup_logging(args.debug)
 
