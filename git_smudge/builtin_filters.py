@@ -130,7 +130,6 @@ class InsertLineFilter(GitFilter):
 
         comment_b, comment_e = get_comment_style(self.comment_style, content.path)
 
-        any_changes = False
         skip = self.skip
         count = self.count
 

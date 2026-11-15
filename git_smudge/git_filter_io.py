@@ -144,7 +144,8 @@ class GitFilterIO:
         self.write_packet('version=2')
         self.flush()
 
-        caps = self.read_key_val()
+        # Read capabilities from Git. We don't actually need to parse it.
+        self.read_key_val()
 
         self.write_packet('capability=clean')
         self.write_packet('capability=smudge')

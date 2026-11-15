@@ -23,7 +23,6 @@
 
 import sys
 import os
-import argcomplete
 import subprocess
 import logging
 import shlex
@@ -31,6 +30,7 @@ from io import StringIO
 from pathlib import Path
 
 # Third-party imports
+import argcomplete
 from ktpanda.cli import Parser, arg
 
 # Local imports
@@ -88,17 +88,17 @@ def cmd_list_style(parser, args):
 @command('comp', help='Reinstall the bash completion script')
 def cmd_comp(parser, args):
     try:
-        created, path = setup_completion(True)
+        _, path = setup_completion(True)
         print(f'Set up completion in {path}')
     except OSError as e:
-        print('Unable to install completion: {e}')
+        print(f'Unable to install completion: {e}')
 
 @command('edit', help='Edit the git-smudge configuration file')
 @arg('-a', '--apply', action='store_true', help="Apply the new configuration after editing")
 def cmd_edit(parser, args):
     cfg = load_config()
     editor = run_git(['var', 'GIT_EDITOR']).stdout.strip()
-    subprocess.run(f'{editor} git-smudge.toml', shell=True, cwd=cfg.config_path.parent)
+    subprocess.run(f'{editor} git-smudge.toml', shell=True, cwd=cfg.config_path.parent, check=False)
     if args.apply:
         cfg.apply()
     else:
@@ -154,7 +154,7 @@ def setup_completion(ignore_existing=False):
     try:
         user_path.write_text(text)
         return True, user_path
-    except OSError as ex:
+    except OSError:
         if ignore_existing:
             raise
         return False, None

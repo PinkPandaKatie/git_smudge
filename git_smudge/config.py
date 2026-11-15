@@ -335,9 +335,9 @@ class Config:
         self.working_config = None
 
         if config_path is None:
-            config_path = git_dir / f'git-smudge.toml'
+            config_path = git_dir / 'git-smudge.toml'
         self.config_path = config_path
-        self.working_config_path = config_path.with_name(f'worktree-git-smudge.json')
+        self.working_config_path = config_path.with_name('worktree-git-smudge.json')
 
     @classmethod
     def from_git(cls):
@@ -509,7 +509,7 @@ class Config:
                 except FileNotFoundError:
                     pass
                 except OSError as e:
-                    log.warn('Failed to remove temporary path %s: %s', temppath, e)
+                    log.warning('Failed to remove temporary path %s: %s', temppath, e)
 
     def diff(self, preview=False, current=False, extra_diff_args=()):
         if preview:
@@ -538,7 +538,7 @@ class Config:
             diff_args = ['git', 'diff', '--no-index', '--no-prefix']
             diff_args.extend(extra_diff_args)
             diff_args.extend(['--', 'a', 'b'])
-            subprocess.run(diff_args, cwd=td)
+            subprocess.run(diff_args, cwd=td, check=False)
 
     def setup(self):
         '''Prepare a git repository. Set up `git config` to define our filter, add an
