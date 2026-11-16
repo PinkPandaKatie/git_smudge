@@ -1,3 +1,10 @@
+[Version 0.0.23 (2026-11-15)](https://pypi.org/project/git_smudge/0.0.23/)
+=============================
+
+* Add `extra_indent` to InsertLineFilter ([1799d23](https://gitlab.com/ktpanda/git_smudge/-/commit/1799d2374a1e1778e2bc52bf519e8cd98adc930e))
+* Rename Config to GitSmudge and move it to the cli module ([5e90138](https://gitlab.com/ktpanda/git_smudge/-/commit/5e90138e68eb3b68255a103bc665f3bbf3726f6a))
+
+
 [Version 0.0.22 (2026-11-15)](https://pypi.org/project/git_smudge/0.0.22/)
 =============================
 
