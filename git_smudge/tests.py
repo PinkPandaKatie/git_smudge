@@ -113,10 +113,10 @@ test filter3
 SMUDGE_CONTENT_C_1 = '''
 void test() {
 \tfilter1();
-\t// BEGIN SMUDGE InsertLineFilter.filter1[0]
-\txfilt1_1
-\txfilt1_2
-\t// END SMUDGE InsertLineFilter.filter1[0]
+\t   // BEGIN SMUDGE InsertLineFilter.filter1[0]
+\t   xfilt1_1
+\t   xfilt1_2
+\t   // END SMUDGE InsertLineFilter.filter1[0]
 
 \tprintf("filter2\\n");
 
@@ -139,14 +139,14 @@ void test() {
 SMUDGE_CONTENT_C_3 = '''
 void test() {
 \tfilter1();
-\t// SMUDGE CommentOutFilter.filter2[2] [// BEGIN SMUDGE InsertLineFilter.filter2[1]]
-\txfilt1_1
-\txfilt1_2
-\t// SMUDGE CommentOutFilter.filter2[2] [// END SMUDGE InsertLineFilter.filter2[1]]
-\t// BEGIN SMUDGE InsertLineFilter.filter1[0]
-\txfilt1_1
-\txfilt1_2
-\t// END SMUDGE InsertLineFilter.filter1[0]
+\t   // SMUDGE CommentOutFilter.filter2[2] [// BEGIN SMUDGE InsertLineFilter.filter2[1]]
+\t   xfilt1_1
+\t   xfilt1_2
+\t   // SMUDGE CommentOutFilter.filter2[2] [// END SMUDGE InsertLineFilter.filter2[1]]
+\t   // BEGIN SMUDGE InsertLineFilter.filter1[0]
+\t   xfilt1_1
+\t   xfilt1_2
+\t   // END SMUDGE InsertLineFilter.filter1[0]
 
 \t// SMUDGE CommentOutFilter.filter2[2] [printf("filter2\\n");]
 
@@ -159,10 +159,10 @@ test smudge
 
 void test() {
 \tfilter1();
-\t// SMUDGE CommentOutFilter.filter2[2] [// BEGIN SMUDGE InsertLineFilter.filter2[1]]
-\txfilt1_1
-\txfilt1_2
-\t// SMUDGE CommentOutFilter.filter2[2] [// END SMUDGE InsertLineFilter.filter2[1]]
+\t   // SMUDGE CommentOutFilter.filter2[2] [// BEGIN SMUDGE InsertLineFilter.filter2[1]]
+\t   xfilt1_1
+\t   xfilt1_2
+\t   // SMUDGE CommentOutFilter.filter2[2] [// END SMUDGE InsertLineFilter.filter2[1]]
 
 \t// SMUDGE CommentOutFilter.filter2[2] [printf("filter2\\n");]
 
@@ -173,10 +173,10 @@ void test() {
 SMUDGE_CONTENT_C_5 = '''
 void test() {
 \tfilter1();
-\t// BEGIN SMUDGE InsertLineFilter.filter3[1]
-\txfilt1_1
-\txfilt1_2
-\t// END SMUDGE InsertLineFilter.filter3[1]
+\t   // BEGIN SMUDGE InsertLineFilter.filter3[1]
+\t   xfilt1_1
+\t   xfilt1_2
+\t   // END SMUDGE InsertLineFilter.filter3[1]
 
 \tprintf("filter2\\n");
 
@@ -200,10 +200,10 @@ def root():
 SMUDGE_CONTENT_PY_2 = '''
 def root():
     filter1()
-    # SMUDGE CommentOutFilter.filter2[2] [# BEGIN SMUDGE InsertLineFilter.filter2[1]]
-    xfilt1_1
-    xfilt1_2
-    # SMUDGE CommentOutFilter.filter2[2] [# END SMUDGE InsertLineFilter.filter2[1]]
+       # SMUDGE CommentOutFilter.filter2[2] [# BEGIN SMUDGE InsertLineFilter.filter2[1]]
+       xfilt1_1
+       xfilt1_2
+       # SMUDGE CommentOutFilter.filter2[2] [# END SMUDGE InsertLineFilter.filter2[1]]
 
     # SMUDGE CommentOutFilter.filter2[2] [print("filter2")]
 
@@ -259,6 +259,7 @@ type = "InsertLine"
 after = "filter1"
 insert = ['xfilt1_1', 'xfilt1_2']
 files = ["*.c", "!foo.c" ]
+extra_indent = 3
 
 [filters.filter2]
 filters = "filter3"
@@ -306,12 +307,6 @@ class TestFilter(GitFilter):
 '''
 
 class BasicTests(unittest.TestCase):
-    def setUp(self):
-        pass
-
-    def tearDown(self):
-        pass
-
     def do_test_filter(self, filter, kw, path, expect):
         content = FileContent(path, None, False)
         clean = build_clean_text(**kw)
@@ -450,9 +445,6 @@ class ConfigTests(TempDirTestCase):
         self.config_path.write_text(CONFIG_TOML, encoding='ascii')
 
         (self.gitdir / 'plugin-test.py').write_text(PLUGIN_TEST)
-
-    def tearDown(self):
-        shutil.rmtree(self.root)
 
     def test_config_1(self):
         git_smudge = cli.GitSmudge(self.root, self.gitdir)

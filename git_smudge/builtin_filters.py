@@ -71,7 +71,7 @@ class InsertLineFilter(GitFilter):
 
     def _set_from_config(self, /, insert, after=None, before=None,
                          marker_text='SMUDGE InsertLineFilter', comment_style='auto',
-                         block=None, skip=0, count=1, **kw):
+                         block=None, skip=0, count=1, extra_indent='', **kw):
 
         super()._set_from_config(**kw)
 
@@ -86,6 +86,10 @@ class InsertLineFilter(GitFilter):
         self.block = block if block is not None else len(self.lines) > 1
         self.marker_text = f'{marker_text}.{self.name}[{self.index}]'
         self.marker_esc = re.escape(self.marker_text)
+        if isinstance(extra_indent, int):
+            self.extra_indent = ' ' * extra_indent
+        else:
+            self.extra_indent = extra_indent
 
         self.skip = skip
         self.count = count
@@ -151,7 +155,7 @@ class InsertLineFilter(GitFilter):
             pre_text = remaining_text[:insert_point]
 
             # Get the indentation of the first matching line
-            indent = RX_SPACE.match(remaining_text, match_line_begin).group(0)
+            indent = RX_SPACE.match(remaining_text, match_line_begin).group(0) + self.extra_indent
 
             new_text.append(pre_text)
             if self.after:
