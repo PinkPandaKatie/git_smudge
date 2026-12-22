@@ -15,14 +15,34 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Build for x64
-      run: |
-        mkdir -f dist
-        echo test > dist/test.txt
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.14"
+        architecture: x64
 
-    - name: Upload Windows x64 artifact
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: "8.0.x"
+
+    - name: Install WiX Toolset
+      shell: pwsh
+      run: |
+        dotnet tool install --global wix --version 7.0.1
+        $wixPath = Join-Path $env:USERPROFILE ".dotnet\tools"
+        Add-Content -Path $env:GITHUB_PATH -Value $wixPath
+        $env:PATH = "$wixPath;$env:PATH"
+        wix --acceptEula wix7 extension add --global WixToolset.UI.wixext
+
+    - name: Build MSI
+      shell: pwsh
+      run: ./installer/build-all.ps1
+
+    - name: Upload Windows x64 MSI
       uses: actions/upload-artifact@v4
       with:
-        name: test
-        path: dist/test.txt
+        name: git-smudge-windows-x64
+        path: installer/dist/*.msi
         if-no-files-found: error
+        retention-days: 30

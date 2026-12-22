@@ -1,6 +1,6 @@
 # Building the Windows installer
 
-Build the installer on 64-bit Windows with Python 3.11, the Python launcher
+Build the installer on 64-bit Windows with Python 3.14, the Python launcher
 (`py`), and the .NET SDK available. Install the open-source WiX Toolset CLI
 once:
 
