@@ -307,6 +307,22 @@ class TestFilter(GitFilter):
 '''
 
 class BasicTests(unittest.TestCase):
+    def do_test_matchmode(self, mode, text, expect, expect_flags):
+        rx = builtin_filters.compile_match(text, mode)
+
+        self.assertEqual(rx.pattern, expect)
+        self.assertEqual(int(rx.flags & (re.S | re.M | re.X | re.I)), int(expect_flags))
+
+    def test_matchmode(self):
+        self.do_test_matchmode('regex', r'a.b\.c+', r'a.b\.c+', re.S)
+        self.do_test_matchmode('regex-ext', r'a \  . b \. c+', r'a \  . b \. c+', re.S|re.X)
+        self.do_test_matchmode('exact', r'a.b\.c+', r'a\.b\\\.c\+', re.S)
+        self.do_test_matchmode('exact-nocase', r'a.b\.c+', r'a\.b\\\.c\+', re.S | re.I)
+        self.do_test_matchmode('fuzzy', r' a   b c.x ', r'a\s+b\s+c\.x', re.S)
+        self.do_test_matchmode('fuzzy-nocase', r' a   b c.x ', r'a\s+b\s+c\.x', re.S | re.I)
+        with self.assertRaisesRegex(ValueError, 'Invalid match mode: asdf'):
+            self.do_test_matchmode('asdf', r'a.b\.c+', r'', 0)
+
     def do_test_filter(self, filter, kw, path, expect):
         content = FileContent(path, None, False)
         clean = build_clean_text(**kw)

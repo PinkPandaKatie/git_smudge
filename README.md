@@ -76,6 +76,126 @@ If you change the configuration and you want to preview what changes will be app
 $ git smudge diff --preview
 ```
 
+## Built-in filters and options
+
+Filters are defined as named entries in `.git/git-smudge.toml`:
+
+```toml
+[filters.my_filter]
+type = "simple"
+search = "old_value"
+replace = "new_value"
+files = ["*.py", "!generated.py"]
+```
+
+`type` selects the filter and is case-insensitive. It may be `simple`,
+`insertline`, or `commentout`, or a type defined by a plugin (see the Plugins
+section below). The `files` option contains one pattern or a list of patterns. A
+pattern containing `/` matches a path relative to the repository root; a pattern
+without `/` matches the file name only. Prefix a pattern with `!` to exclude it.
+Multiple named filters can be combined in one `filters` list or under `[[rule]]`
+blocks.
+
+### Common options
+
+These options are shared across the built-in filters:
+
+* `files` - One pattern or a list of patterns selecting the files to which the
+  filter applies.
+* `smudge_check_clean` - If `true` (the default), `git smudge` applies a filter
+  only when cleaning the result restores the original text.
+
+These options are shared by `insertline` and `commentout`:
+
+* `matchmode` - How to interpret `after`, `before`, or `match`. It defaults to
+  `regex`. Available modes are `regex`, `regex-ext`, `exact`, `exact-nocase`,
+  `fuzzy`, and `fuzzy-nocase`.
+* `comment_style` - Comment syntax used for filter markers or commented text.
+  The default, `auto`, chooses it from the file extension. Run
+  `git smudge comment-styles` to list available styles and names.
+* `marker_text` - Prefix used to mark inserted or commented text. It normally
+  should not need changing.
+
+The `regex-ext` match mode enables Python regular expression extended mode,
+which ignores unescaped whitespace and recognizes `#` comments. `fuzzy` matching
+normalizes runs of whitespace and is case-sensitive; `fuzzy-nocase` also ignores
+case. `exact-nocase` is exact matching with case ignored.
+
+### `simple`
+
+Replaces text literally.
+
+```toml
+[filters.api_endpoint]
+type = "simple"
+search = "https://api.example.test"
+replace = "https://api.example.com"
+files = "*.conf"
+```
+
+Options:
+
+* `search` (required) - Text to find.
+* `replace` (required) - Text to substitute.
+
+### `insertline`
+
+Inserts text before or after a matching line. Use `insert` for a string or a list
+of lines.
+
+```toml
+[filters.extra_log]
+type = "insertline"
+matchmode = 'exact'
+before = 'db_execute(cmd)'
+insert = ["log.debug('Database command: %s', cmd)"]
+files = "db.py"
+```
+
+Options:
+
+* `after` or `before` (one required) - Text or regular expression identifying the
+  insertion point.
+* `insert` (required) - A string or list of strings to insert.
+* `block` - Insert a marked block for a multi-line insertion. The default is
+  `true` when `insert` contains more than one line and `false` for one line.
+* `skip` - Number of matching lines to skip before inserting. Defaults to `0`.
+* `count` - Maximum number of matches where text is inserted. Defaults to `1`.
+* `extra_indent` - Extra indentation to add at insertion points. This can be a
+  string or an integer number of spaces.
+
+### `commentout`
+
+Comments out lines containing a match.
+
+```toml
+[filters.comment_debug]
+type = "commentout"
+match = '^\s*debug\s*='
+matchmode = "regex"
+count = 1
+files = "*.py"
+```
+
+Options:
+
+* `match` (required) - Text or regular expression identifying lines to comment
+  out.
+* `count` - Maximum number of matches to comment out. The default comments out
+  all matches.
+
+### Global options
+
+The `[options]` table controls behavior for the whole configuration:
+
+```toml
+[options]
+warn-inconsistent-line-endings = false
+```
+
+* `warn-inconsistent-line-endings` - Emit a warning when a file contains mixed
+  line endings. Defaults to `true`.
+
 
 ## Plugins
 

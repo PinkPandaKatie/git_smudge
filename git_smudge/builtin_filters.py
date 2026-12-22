@@ -28,6 +28,7 @@ from .filter import GitFilter
 from .comment_map import get_comment_style
 
 RX_SPACE = re.compile(r'[ \t]*')
+RX_ANY_SPACE = re.compile(r'\s+', re.S)
 
 log = logging.getLogger('filters')
 
@@ -50,6 +51,27 @@ def line_end(text, pos):
     except ValueError:
         return len(text)
 
+def build_fuzzy_regex(text, case_sensitive=True):
+    parts = RX_ANY_SPACE.split(text.strip())
+    pattern = r'\s+'.join(re.escape(part) for part in parts)
+    return re.compile(pattern, re.S if case_sensitive else (re.I | re.S))
+
+MATCH_MODE = {
+    'regex': lambda text: re.compile(text, re.S),
+    'regex-ext': lambda text: re.compile(text, re.X | re.S),
+    'exact': lambda text: re.compile(re.escape(text), re.S),
+    'exact-nocase': lambda text: re.compile(re.escape(text), re.I | re.S),
+    'fuzzy': lambda text: build_fuzzy_regex(text, True),
+    'fuzzy-nocase': lambda text: build_fuzzy_regex(text, False),
+}
+
+def compile_match(matchtext, matchmode):
+    func = MATCH_MODE.get(matchmode)
+    if func is None:
+        raise ValueError(f'Invalid match mode: {matchmode}')
+
+    return func(matchtext)
+
 class SimpleFilter(GitFilter):
     def _set_from_config(self, /, search, replace, check=True, **kw):
         super()._set_from_config(**kw)
@@ -69,7 +91,7 @@ class InsertLineFilter(GitFilter):
     a regular expression, which should match some text in the file. `lines` will be
     inserted'''
 
-    def _set_from_config(self, /, insert, after=None, before=None,
+    def _set_from_config(self, /, insert, after=None, before=None, matchmode='regex',
                          marker_text='SMUDGE InsertLineFilter', comment_style='auto',
                          block=None, skip=0, count=1, extra_indent='', **kw):
 
@@ -102,7 +124,7 @@ class InsertLineFilter(GitFilter):
             raise ValueError("Both 'after' and 'before' specified")
 
         if isinstance(match, str):
-            match = re.compile(match)
+            match = compile_match(match, matchmode)
 
         self.after = bool(after)
         if after:
@@ -184,7 +206,7 @@ class InsertLineFilter(GitFilter):
             content.set_text(''.join(new_text))
 
 class CommentOutFilter(GitFilter):
-    def _set_from_config(self, /, match, marker_text='SMUDGE CommentOutFilter',
+    def _set_from_config(self, /, match, matchmode='regex', marker_text='SMUDGE CommentOutFilter',
                         comment_style='auto', count=None, **kw):
         super()._set_from_config(**kw)
         self.marker_text = f'{marker_text}.{self.name}[{self.index}]'
@@ -193,7 +215,7 @@ class CommentOutFilter(GitFilter):
         self.comment_style = comment_style
 
         if isinstance(match, str):
-            match = re.compile(match, re.S)
+            match = compile_match(match, matchmode)
 
         self.match = match
 

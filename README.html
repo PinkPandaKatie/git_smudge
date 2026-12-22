@@ -89,6 +89,104 @@ will try to undo any changes and get back to the previous working state.</p>
 <p>If you change the configuration and you want to preview what changes will be applied, run:</p>
 <pre><code>$ git smudge diff --preview
 </code></pre>
+<h2>Built-in filters and options</h2>
+<p>Filters are defined as named entries in <code>.git/git-smudge.toml</code>:</p>
+<pre><code class="language-toml">[filters.my_filter]
+type = &quot;simple&quot;
+search = &quot;old_value&quot;
+replace = &quot;new_value&quot;
+files = [&quot;*.py&quot;, &quot;!generated.py&quot;]
+</code></pre>
+<p><code>type</code> selects the filter and is case-insensitive. It may be <code>simple</code>,
+<code>insertline</code>, or <code>commentout</code>, or a type defined by a plugin (see the Plugins
+section below). The <code>files</code> option contains one pattern or a list of patterns. A
+pattern containing <code>/</code> matches a path relative to the repository root; a pattern
+without <code>/</code> matches the file name only. Prefix a pattern with <code>!</code> to exclude it.
+Multiple named filters can be combined in one <code>filters</code> list or under <code>[[rule]]</code>
+blocks.</p>
+<h3>Common options</h3>
+<p>These options are shared across the built-in filters:</p>
+<ul>
+<li><code>files</code> - One pattern or a list of patterns selecting the files to which the
+filter applies.</li>
+<li><code>smudge_check_clean</code> - If <code>true</code> (the default), <code>git smudge</code> applies a filter
+only when cleaning the result restores the original text.</li>
+</ul>
+<p>These options are shared by <code>insertline</code> and <code>commentout</code>:</p>
+<ul>
+<li><code>matchmode</code> - How to interpret <code>after</code>, <code>before</code>, or <code>match</code>. It defaults to
+<code>regex</code>. Available modes are <code>regex</code>, <code>regex-ext</code>, <code>exact</code>, <code>exact-nocase</code>,
+<code>fuzzy</code>, and <code>fuzzy-nocase</code>.</li>
+<li><code>comment_style</code> - Comment syntax used for filter markers or commented text.
+The default, <code>auto</code>, chooses it from the file extension. Run
+<code>git smudge comment-styles</code> to list available styles and names.</li>
+<li><code>marker_text</code> - Prefix used to mark inserted or commented text. It normally
+should not need changing.</li>
+</ul>
+<p>The <code>regex-ext</code> match mode enables Python regular expression extended mode,
+which ignores unescaped whitespace and recognizes <code>#</code> comments. <code>fuzzy</code> matching
+normalizes runs of whitespace and is case-sensitive; <code>fuzzy-nocase</code> also ignores
+case. <code>exact-nocase</code> is exact matching with case ignored.</p>
+<h3><code>simple</code></h3>
+<p>Replaces text literally.</p>
+<pre><code class="language-toml">[filters.api_endpoint]
+type = &quot;simple&quot;
+search = &quot;https://api.example.test&quot;
+replace = &quot;https://api.example.com&quot;
+files = &quot;*.conf&quot;
+</code></pre>
+<p>Options:</p>
+<ul>
+<li><code>search</code> (required) - Text to find.</li>
+<li><code>replace</code> (required) - Text to substitute.</li>
+</ul>
+<h3><code>insertline</code></h3>
+<p>Inserts text before or after a matching line. Use <code>insert</code> for a string or a list
+of lines.</p>
+<pre><code class="language-toml">[filters.extra_log]
+type = &quot;insertline&quot;
+matchmode = 'exact'
+before = 'db_execute(cmd)'
+insert = [&quot;log.debug('Database command: %s', cmd)&quot;]
+files = &quot;db.py&quot;
+</code></pre>
+<p>Options:</p>
+<ul>
+<li><code>after</code> or <code>before</code> (one required) - Text or regular expression identifying the
+insertion point.</li>
+<li><code>insert</code> (required) - A string or list of strings to insert.</li>
+<li><code>block</code> - Insert a marked block for a multi-line insertion. The default is
+<code>true</code> when <code>insert</code> contains more than one line and <code>false</code> for one line.</li>
+<li><code>skip</code> - Number of matching lines to skip before inserting. Defaults to <code>0</code>.</li>
+<li><code>count</code> - Maximum number of matches where text is inserted. Defaults to <code>1</code>.</li>
+<li><code>extra_indent</code> - Extra indentation to add at insertion points. This can be a
+string or an integer number of spaces.</li>
+</ul>
+<h3><code>commentout</code></h3>
+<p>Comments out lines containing a match.</p>
+<pre><code class="language-toml">[filters.comment_debug]
+type = &quot;commentout&quot;
+match = '^\s*debug\s*='
+matchmode = &quot;regex&quot;
+count = 1
+files = &quot;*.py&quot;
+</code></pre>
+<p>Options:</p>
+<ul>
+<li><code>match</code> (required) - Text or regular expression identifying lines to comment
+out.</li>
+<li><code>count</code> - Maximum number of matches to comment out. The default comments out
+all matches.</li>
+</ul>
+<h3>Global options</h3>
+<p>The <code>[options]</code> table controls behavior for the whole configuration:</p>
+<pre><code class="language-toml">[options]
+warn-inconsistent-line-endings = false
+</code></pre>
+<ul>
+<li><code>warn-inconsistent-line-endings</code> - Emit a warning when a file contains mixed
+line endings. Defaults to <code>true</code>.</li>
+</ul>
 <h2>Plugins</h2>
 <p><code>git smudge</code> supports defining custom filters by specifying a path to a Python
 script. This script should subclass <code>GitFilter</code> (which is pre-defined when executing the
