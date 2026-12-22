@@ -24,5 +24,5 @@ $PYTHON -m venv venv
 VENV_BIN=venv/bin
 [ -d $VENV_BIN ] || VENV_BIN=venv/Scripts
 
-$VENV_BIN/pip install --upgrade 'versionator>=0.0.9' 'ktpanda_modules'
+$VENV_BIN/pip install --upgrade 'versionator>=0.0.10' 'ktpanda_modules'
 $VENV_BIN/versionator --deps
