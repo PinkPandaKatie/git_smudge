@@ -1,3 +1,11 @@
+[Version 1.0.0 (2026-12-22)](https://pypi.org/project/git_smudge/1.0.0/)
+============================
+
+* Add 'matchmode' option to 'insertline' and 'commentout' filters ([e878084](https://github.com/PinkPandaKatie/git_smudge/commit/e878084092c3625c015f872034ef188ae8a626a4))
+* Auto-create draft release when new version is uploaded ([958dea6](https://github.com/PinkPandaKatie/git_smudge/commit/958dea68dd59919ae6beb88e9ce992cc1d66ccdd))
+* Add wheel build to CI ([7bea0b3](https://github.com/PinkPandaKatie/git_smudge/commit/7bea0b37f1d00f74f94659f4e5210b0bdc0aec19))
+* Add Windows installer ([4879385](https://github.com/PinkPandaKatie/git_smudge/commit/4879385d8578b23866e8e5decdebbe94857e98d8))
+
 [Version 0.0.23 (2026-11-15)](https://pypi.org/project/git_smudge/0.0.23/)
 =============================
 

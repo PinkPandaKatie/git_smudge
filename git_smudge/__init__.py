@@ -28,4 +28,4 @@ git_smudge
 A filter driver for Git which cam make local changes to a repository.
 '''
 
-VERSION = "0.0.23"
+VERSION = "1.0.0"
