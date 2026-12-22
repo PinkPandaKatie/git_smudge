@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="git-smudge"
+      Manufacturer="Katie Rust"
+      Version="$(var.Version)"
+      UpgradeCode="{8A6A3F12-BE86-46E4-9952-BC7971995C3C}"
+      Scope="perMachine">
+    <MajorUpgrade
+        AllowSameVersionUpgrades="yes"
+        DowngradeErrorMessage="A newer version of git-smudge is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="GITINSTALLDIR" Secure="yes">
+      <RegistrySearch
+          Id="GitForWindowsInstallPath"
+          Root="HKLM"
+          Key="SOFTWARE\GitForWindows"
+          Name="InstallPath"
+          Type="directory" />
+    </Property>
+    <Launch
+        Condition="GITINSTALLDIR OR Installed"
+        Message="Install Git for Windows for all users before installing git-smudge." />
+    <Property
+        Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+        Value="Successfully installed git-smudge $(var.Version)." />
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="CancelDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="ExitDialog" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="WelcomeDlg" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="EndDialog" Value="Return" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <InstallUISequence>
+        <Show Dialog="override WelcomeDlg" Before="ProgressDlg" />
+      </InstallUISequence>
+      <UIRef Id="WixUI_Common" />
+    </UI>
+
+    <StandardDirectory Id="TARGETDIR">
+      <Directory Id="GITINSTALLDIR">
+        <Directory Id="GITCMDDIR" Name="cmd">
+          <Directory Id="GITSMUDGERUNTIMEDIR" Name="git-smudge-runtime" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="git-smudge" Level="1">
+      <Component Id="GitSmudgeExecutable" Directory="GITCMDDIR" Guid="{D776260C-3592-4DD7-A96C-55AE59BB8F63}">
+        <File Id="GitSmudgeExecutableFile" Source="$(var.PayloadDir)\git-smudge.exe" KeyPath="yes" />
+      </Component>
+      <ComponentGroupRef Id="RuntimeFiles" />
+    </Feature>
+  </Package>
+</Wix>

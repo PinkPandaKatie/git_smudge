@@ -25,6 +25,7 @@ import sys
 import os
 import subprocess
 import tempfile
+import argparse
 import logging
 import shlex
 from io import StringIO
@@ -48,7 +49,10 @@ from ktpanda.cli import Parser, arg
 from . import VERSION
 from .comment_map import LANG_MAP
 from .filter import FileContent
-from .config import FilterConfig, CONFIG_TEMPLATE
+from .git_filter_io import GitFilterIO, set_binary_mode
+from .config import FilterConfig, ConfigDispatchFilter, CONFIG_TEMPLATE
+
+IS_FROZEN = getattr(sys, 'frozen', False)
 
 log = logging.getLogger(__name__)
 
@@ -288,7 +292,11 @@ class GitSmudge:
             FilterConfig({}).save_json(self.working_config_path)
 
         exe_esc = sys.executable.replace("'", r"'\''")
-        cmd = f"'{exe_esc}' -m git_smudge.runfilter"
+        if IS_FROZEN:
+            cmd = f"'{exe_esc}' --run-filter"
+        else:
+            cmd = f"'{exe_esc}' -m git_smudge --run-filter"
+
         run_git(['config', 'filter.git-smudge.process', cmd])
 
         attributes = git_path('info/attributes')
@@ -444,6 +452,16 @@ def add_common_args(p):
         help='Show debugging output. Always set true if environment variable '
         'GIT_SMUDGE_DEBUG is set to "1"')
 
+    p.add_argument(
+        '--run-filter', action='store_true',
+        help=argparse.SUPPRESS
+    )
+
+    p.add_argument(
+        '--run-filter-inner', action='store_true',
+        help=argparse.SUPPRESS
+    )
+
 def add_arguments_for_main(p):
     p.set_defaults(debug=False)
     add_common_args(p)
@@ -492,6 +510,43 @@ def fix_comp_line():
         os.environ['COMP_LINE'] = new_prefix + comp_line[split_pos:]
         os.environ['COMP_POINT'] = str(comp_point)
 
+def run_filter(inner):
+    # HACK: On windows, git runs our filter process through 'sh.exe'. However since
+    # 'sh.exe' can't just exec us, it has to stick around and wait for us to exit.
+    # This is a problem, because it also holds a handle to the console, causing windows
+    # to try to send all user input to 'sh' instead of 'git'. This means that running
+    # 'git add -p' can hang while the filter is running.
+    #
+    # To work around this, we launch a separate process with a flag to actually run the
+    # filter, then immediately exit so that 'sh.exe' exits. Git doesn't care if the
+    # process that it launched exits as long as the pipe is still open.
+
+    if not inner and sys.platform == 'win32':
+        if IS_FROZEN:
+            subargs = [sys.executable]
+        else:
+            subargs = [sys.executable, '-m', 'git_smudge']
+        subargs.append('--run-filter')
+        subargs.append('--run-filter-inner')
+        subprocess.Popen(subargs)
+        return
+
+    set_binary_mode(sys.stdin.fileno())
+    set_binary_mode(sys.stdout.fileno())
+
+    setup_logging(False)
+    git_smudge = GitSmudge.from_git()
+    git_smudge.warn_config_newer()
+    filter_gen = ConfigDispatchFilter(git_smudge.working_config)
+
+    io = GitFilterIO(sys.stdin.buffer, sys.stdout.buffer, filter_gen)
+
+    try:
+        io.run_process()
+    except EOFError:
+        pass
+
+
 def main(prog='git-smudge'):
     p = arg_parser.root_parser
 
@@ -501,6 +556,10 @@ def main(prog='git-smudge'):
     argcomplete.autocomplete(p)
 
     args = p.parse_args()
+
+    if args.run_filter:
+        run_filter(args.run_filter_inner)
+        return
 
     if args.version:
         print(VERSION)
