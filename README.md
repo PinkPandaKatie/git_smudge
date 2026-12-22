@@ -12,6 +12,10 @@ Run
 $ pip3 install git-smudge
 ```
 
+On Windows, install the MSI built using [the Windows installer instructions](installer/README.md).
+It installs `git-smudge.exe` alongside Git for Windows' `git.exe`, making the
+command available in Git Bash.
+
 If you're using `bash`, run:
 
 ```
