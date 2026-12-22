@@ -1,3 +1,11 @@
+[Version 1.0.0 (2026-12-22)](https://pypi.org/project/git_smudge/1.0.0/)
+============================
+
+* Add 'matchmode' option to 'insertline' and 'commentout' filters ([e878084](https://github.com/PinkPandaKatie/git_smudge/commit/e878084092c3625c015f872034ef188ae8a626a4))
+* Add Windows installer ([4879385](https://github.com/PinkPandaKatie/git_smudge/commit/4879385d8578b23866e8e5decdebbe94857e98d8))
+  * The installer builds as an MSI in Github Actions
+
+
 [Version 0.0.23 (2026-11-15)](https://pypi.org/project/git_smudge/0.0.23/)
 =============================
 
