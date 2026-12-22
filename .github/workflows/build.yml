@@ -1,0 +1,28 @@
+name: Build packages
+
+on:
+  push:
+    branches: [ "main", "installer" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build_windows:
+    name: Build installer for Windows
+    runs-on: windows-2025
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Build for x64
+      run: |
+        mkdir -f dist
+        echo test > dist/test.txt
+
+    - name: Upload Windows x64 artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: test
+        path: dist/test.txt
+        if-no-files-found: error
