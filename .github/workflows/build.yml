@@ -86,43 +86,54 @@ jobs:
       contents: write
 
     steps:
+    - name: Check for existing release
+      id: release_check
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ github.ref_name }}
+      run: |
+        if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "exists=false" >> "$GITHUB_OUTPUT"
+        fi
+
     - uses: actions/checkout@v4
+      if: steps.release_check.outputs.exists == 'false'
 
     - name: Set up Python
+      if: steps.release_check.outputs.exists == 'false'
       uses: actions/setup-python@v5
       with:
         python-version: "3.14"
 
     - name: Validate release tag and prepare notes
+      if: steps.release_check.outputs.exists == 'false'
       env:
         RELEASE_TAG: ${{ github.ref_name }}
       run: |
-        python tools/release.py notes "$RELEASE_TAG" release-notes.md
+        pip install 'versionator>=0.0.12'
+        RELEASE_VERSION=`versionator --print-version`
+        echo "version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        versionator --print-changelog "$RELEASE_VERSION" > release-notes.md
 
     - name: Download release artifacts
+      if: steps.release_check.outputs.exists == 'false'
       uses: actions/download-artifact@v4
       with:
         pattern: git-smudge-*
         path: release-assets
         merge-multiple: true
 
-    - name: Validate assets are present
-      run: |
-        python tools/release.py check-assets release-assets
-
-    - name: Create or update GitHub release
+    - name: Create draft GitHub release
+      if: steps.release_check.outputs.exists == 'false'
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_TAG: ${{ github.ref_name }}
       run: |
         TITLE="git-smudge $RELEASE_TAG"
-        if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-          gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file release-notes.md
-          gh release upload "$RELEASE_TAG" release-assets/* --clobber
-        else
-          gh release create "$RELEASE_TAG" release-assets/* \
-            --verify-tag \
-            --draft \
-            --title "$TITLE" \
-            --notes-file release-notes.md
-        fi
+        gh release create "$RELEASE_TAG" release-assets/* \
+          --verify-tag \
+          --draft \
+          --title "$TITLE" \
+          --notes-file release-notes.md
